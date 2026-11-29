@@ -39,7 +39,26 @@ function getShortBoatName(pc: AnimatedPortCall, lang: ViewerState["lang"]): stri
     .trim();
 }
 
+/** Trains and planes get a new id for every run: drop the buttons of those that are gone for good. */
+function pruneGone<T>(
+  buttons: Map<string, HTMLButtonElement>,
+  latest: Map<string, T>,
+  liveIds: ReadonlySet<string>,
+): void {
+  for (const [id, btn] of buttons) {
+    if (!liveIds.has(id)) {
+      btn.remove();
+      buttons.delete(id);
+    }
+  }
+  for (const id of latest.keys()) {
+    if (!liveIds.has(id)) latest.delete(id);
+  }
+}
+
 export class TransitBadgeLayer {
+  private lastPruneMs = 0;
+
   private readonly busButtons = new Map<string, HTMLButtonElement>();
   private readonly boatButtons = new Map<string, HTMLButtonElement>();
   private readonly trainButtons = new Map<string, HTMLButtonElement>();
@@ -73,6 +92,16 @@ export class TransitBadgeLayer {
     uiObstacles: readonly UiRect[] = [],
   ): void {
     if (!container) return;
+    const nowMs = performance.now();
+    if (nowMs - this.lastPruneMs > 5000) {
+      this.lastPruneMs = nowMs;
+      pruneGone(this.trainButtons, this.latestTrains, new Set(trains.map((t) => t.id)));
+      pruneGone(this.planeButtons, this.latestPlanes, new Set(planes.map((p) => p.id)));
+      if (feed) {
+        const busIds = new Set(feed.vehicles.map((rv) => rv.record.entityId));
+        pruneGone(this.busButtons, this.latestVehicles, busIds);
+      }
+    }
     if (!bounds) {
       for (const btn of this.busButtons.values()) btn.hidden = true;
       for (const btn of this.boatButtons.values()) btn.hidden = true;

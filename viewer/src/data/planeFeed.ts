@@ -1,3 +1,5 @@
+import { fetchLiveJson } from "./liveFetch.js";
+
 export type PlaneMeshKind = "heavyJet" | "narrowJet" | "heli";
 
 export interface LivePlaneRecord {
@@ -97,7 +99,7 @@ export function classifyPlaneMesh(aircraftType: string, category = ""): PlaneMes
   const t = aircraftType.trim().toUpperCase();
   if (
     cat === "A7" ||
-    /^(EC|AS3|AW1|B06|B407|B412|B429|S76|S92|R44|R66|H1|H2|BK11|UH|CH47|BELL|MD52|MD90)/.test(
+    /^(EC[1-7]|AS[356]\d|A109|A119|A139|A149|A169|A189|AW|B06|B212|B407|B412|B429|S76|S92|R22|R44|R66|H1[2-7]\d|H21[25]|H225|H500|BK17|BK11|UH|H47|CH47|BELL|MD52|EXPL)/.test(
       t,
     )
   ) {
@@ -240,54 +242,49 @@ function normalizeClientRawAdsb(
 }
 
 export async function fetchLivePlanesApi(): Promise<LivePlaneApiPayload | null> {
-  try {
-    const res = await fetch("/api/planes", { cache: "no-store" });
-    if (res.ok) {
-      const json = (await res.json()) as LivePlaneApiPayload;
-      if (json && Array.isArray(json.planes)) {
-        return json;
-      }
-    }
-  } catch {
-    // try direct browser ADS-B fallback for local Vite dev without serverless functions
-  }
+  const json = await fetchLiveJson<LivePlaneApiPayload>("/api/planes");
+  if (json && Array.isArray(json.planes)) return json;
 
-  try {
-    const res = await fetch("https://api.adsb.lol/v2/point/35.453/139.635/15", {
-      cache: "no-store",
-    });
-    if (!res.ok) return null;
-    const raw = (await res.json()) as { ac?: Array<Record<string, unknown>> };
-    return normalizeClientRawAdsb(raw, Date.now());
-  } catch {
-    return null;
-  }
+  // direct browser ADS-B fallback for local Vite dev without serverless functions
+  const raw = await fetchLiveJson<{ ac?: Array<Record<string, unknown>> }>(
+    "https://api.adsb.lol/v2/point/35.453/139.635/15",
+  );
+  return raw ? normalizeClientRawAdsb(raw, Date.now()) : null;
+}
+
+const KT_TO_MPS = 0.514444;
+
+/** Share of a straight leg flown per second at the ground speed shown on the card. */
+function legRatePerSec(dLon: number, dLat: number, speedKt: number): number {
+  const legM = Math.hypot(dLon * 111320 * Math.cos((35.453 * Math.PI) / 180), dLat * 111320);
+  return (speedKt * KT_TO_MPS) / legM;
 }
 
 function buildScheduledFallbackPlanes(
-  simTimeSec: number,
   wallNowMs: number,
   nearbyCount: number,
 ): ResolvedPlane[] {
-  const tSec = ((wallNowMs / 1000) % 86400) + simTimeSec;
+  // The wall clock alone: adding the page's own clock to it flew everything at twice its speed
+  const tSec = (wallNowMs / 1000) % 86400;
   const obsIso = new Date(wallNowMs).toISOString();
   const sourceJa = "羽田発着ルート・横浜遊覧（時刻表推定）";
   const sourceEn = "Haneda Approach / Bay Heli (Scheduled)";
 
   // 1. Haneda 34L Bay Approach SW -> NE over Yokohama waterfront / Tokyo Bay
-  const p1U = ((tSec * 0.011 + 0.12) % 1 + 1) % 1;
+  const p1U = (tSec * legRatePerSec(139.678 - 139.605, 35.482 - 35.424, 235) + 0.12) % 1;
   const p1Lon = 139.605 + (139.678 - 139.605) * p1U;
   const p1Lat = 35.424 + (35.482 - 35.424) * p1U;
   const p1AltM = Math.round(1620 - 380 * p1U);
 
   // 2. Haneda South Arrival NW -> SE across Minato Mirai / Bay
-  const p2U = ((tSec * 0.009 + 0.56) % 1 + 1) % 1;
+  const p2U = (tSec * legRatePerSec(139.676 - 139.596, 35.428 - 35.481, 242) + 0.56) % 1;
   const p2Lon = 139.596 + (139.676 - 139.596) * p2U;
   const p2Lat = 35.481 + (35.428 - 35.481) * p2U;
   const p2AltM = Math.round(2050 - 420 * p2U);
 
   // 3. Yokohama Bay Sightseeing Helicopter loop off Minato Mirai & Osanbashi
-  const heliTheta = (tSec * 0.045) % (Math.PI * 2);
+  const heliOrbitM = Math.sqrt(((0.014 * 90700) ** 2 + (0.009 * 111320) ** 2) / 2);
+  const heliTheta = ((tSec * 88 * KT_TO_MPS) / heliOrbitM) % (Math.PI * 2);
   const hCos = Math.cos(heliTheta);
   const hSin = Math.sin(heliTheta);
   const hLon = 139.647 + 0.014 * hCos;
@@ -373,7 +370,7 @@ function buildScheduledFallbackPlanes(
 
 export function resolvePlanesForFrame(
   liveApi: LivePlaneApiPayload | null,
-  simTimeSec: number,
+  _simTimeSec: number,
   wallNowMs = Date.now(),
 ): ResolvedPlane[] {
   const nearbyCount = liveApi?.nearbyCount ?? 0;
@@ -433,5 +430,5 @@ export function resolvePlanesForFrame(
     }
   }
 
-  return buildScheduledFallbackPlanes(simTimeSec, wallNowMs, nearbyCount);
+  return buildScheduledFallbackPlanes(wallNowMs, nearbyCount);
 }

@@ -1,4 +1,5 @@
 import { computeYokohamaSun } from "@small-yokohama/core";
+import { releaseAssetUrl } from "../data/releaseAsset.js";
 import type { LoadedReleaseBundle } from "../data/releaseLoader.js";
 import type { MapVariant, ViewerState } from "../state.js";
 import { computeSkyGrade, getSunDateForHourJst } from "../viewer/skyLighting.js";
@@ -20,7 +21,7 @@ export function getMinimapTileUrl(
   const ext = camera.dzi.format === "jpeg" ? "jpg" : camera.dzi.format;
   const dziPath = bundle.release.variants[variant].dziPath;
   const filesDir = dziPath.replace(/\.dzi$/i, "_files");
-  return `${bundle.baseReleaseUrl}/${filesDir}/${level}/0_0.${ext}`;
+  return releaseAssetUrl(bundle.location, `${filesDir}/${level}/0_0.${ext}`);
 }
 
 export class Minimap {

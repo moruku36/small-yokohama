@@ -150,3 +150,76 @@ test("uses the canvas base map and keeps zoom and HTML layer controls without We
   await expect(page.locator('[data-toggle="showLabels"]')).toBeEnabled();
   expect(pageErrors).toEqual([]);
 });
+
+test("opens the map without waiting for slow live feeds", async ({ page }) => {
+  await page.route("**/api/*", () => {});
+  const firstTile = waitForTile(page);
+  await page.goto("/?lang=en&sun=12&intro=0");
+  await firstTile;
+  await expect(page.locator("#status")).toContainText("trains");
+});
+
+test("names a building on the first click, before its lookup tile was ever loaded", async ({ page }) => {
+  const firstTile = waitForTile(page);
+  await page.goto("/?lang=en&sun=12&intro=0&trains=0&buses=0&boats=0&planes=0&cabin=0&cars=0&labels=0&at=35.46560,139.62080,260m");
+  await firstTile;
+  await expect(page.locator("#status")).toContainText("°C");
+  const lookups: string[] = [];
+  page.on("request", (req) => {
+    if (req.url().includes("/surface-id/")) lookups.push(req.url());
+  });
+  const box = (await page.locator("#osd-container").boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(page.locator("#card .card-title")).not.toBeEmpty();
+  expect(new Set(lookups).size).toBe(1);
+});
+
+test("keeps working after a trip through the back/forward cache and a lost GPU context", async ({ page }) => {
+  const pageErrors: Error[] = [];
+  page.on("pageerror", (err) => pageErrors.push(err));
+  const firstTile = waitForTile(page);
+  await page.goto("/?lang=en&sun=12&intro=0");
+  await firstTile;
+  await expect(page.locator("#status")).toContainText("°C");
+  const overlay = await page.evaluate(async () => {
+    window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
+    window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+    const canvas = document.querySelector<HTMLCanvasElement>("#webgl-overlay")!;
+    const gl = canvas.getContext("webgl2")!;
+    const loss = gl.getExtension("WEBGL_lose_context")!;
+    const event = (name: string) => new Promise((done) => canvas.addEventListener(name, done, { once: true }));
+    const lost = event("webglcontextlost");
+    loss.loseContext();
+    await lost;
+    const restored = event("webglcontextrestored");
+    await new Promise((done) => setTimeout(done, 100));
+    loss.restoreContext();
+    await restored;
+    await new Promise((done) => setTimeout(done, 300));
+    return { lost: gl.isContextLost(), drawing: Boolean(gl.getParameter(gl.CURRENT_PROGRAM)), error: gl.getError() };
+  });
+  expect(overlay).toEqual({ lost: false, drawing: true, error: 0 });
+  await page.keyboard.press("/");
+  await expect(page.locator("#inp-search")).toBeFocused();
+  expect(pageErrors).toEqual([]);
+});
+
+test("leaves Space to the focused button and does not swallow clicks on a moving card", async ({ page }) => {
+  const firstTile = waitForTile(page);
+  await page.goto("/?lang=en&sun=12&intro=0&at=35.4523,139.6426,900m");
+  await firstTile;
+  await page.evaluate(() => document.querySelector<HTMLButtonElement>(".bus-pill:not([hidden]), .boat-pill:not([hidden])")!.click());
+  const follow = page.locator("#btn-follow");
+  await expect(follow).toHaveAttribute("aria-pressed", "true");
+  for (const pressed of ["false", "true", "false", "true"]) {
+    const at = await page.evaluate(() => document.querySelector("#btn-follow")!.getBoundingClientRect().toJSON());
+    await page.mouse.move(at.x + 12, at.y + at.height / 2);
+    await page.mouse.down();
+    await page.waitForTimeout(400);
+    await page.mouse.up();
+    await expect(follow).toHaveAttribute("aria-pressed", pressed);
+  }
+  await page.locator("#btn-about").focus();
+  await page.keyboard.press("Space");
+  await expect(page.locator("#about-modal")).toBeVisible();
+});

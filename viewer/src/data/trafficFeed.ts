@@ -1,4 +1,11 @@
-import { wgs84ToLocal, type CameraManifest } from "@small-yokohama/core";
+import type { CameraManifest } from "@small-yokohama/core";
+import { fetchReleaseAsset, type ReleaseLocation } from "./releaseAsset.js";
+
+/**
+ * Cars only move while they are on screen. After a long absence, simulate just this much of the
+ * gap: traffic is ambient, and replaying an hour of it would freeze the page for seconds.
+ */
+const MAX_CATCH_UP_SEC = 5;
 
 export interface AmbientRoadEdge {
   oneway: boolean;
@@ -517,6 +524,10 @@ export class AmbientTrafficSimulator {
     }
     let delta = simTimeSec - this.lastSimTimeSec;
     if (delta <= 0) return;
+    if (delta > MAX_CATCH_UP_SEC) {
+      this.lastSimTimeSec = simTimeSec - MAX_CATCH_UP_SEC;
+      delta = MAX_CATCH_UP_SEC;
+    }
 
     const maxStep = delta > 2.0 ? 0.25 : 0.1;
     let curT = this.lastSimTimeSec;
@@ -681,13 +692,13 @@ function getOrCreateSimulator(bundle: AmbientTrafficBundle): AmbientTrafficSimul
   return sim;
 }
 
-export async function loadAmbientFixtures(baseReleaseUrl: string): Promise<{
+export async function loadAmbientFixtures(location: ReleaseLocation): Promise<{
   traffic: AmbientTrafficBundle | null;
   pedestrians: Float32Array | null;
 }> {
   const [trRes, pedRes] = await Promise.all([
-    fetch(`${baseReleaseUrl}/fixtures/ambient-traffic.json`, { cache: "no-store" }).catch(() => null),
-    fetch(`${baseReleaseUrl}/fixtures/pedestrians.json`, { cache: "no-store" }).catch(() => null),
+    fetchReleaseAsset(location, "fixtures/ambient-traffic.json").catch(() => null),
+    fetchReleaseAsset(location, "fixtures/pedestrians.json").catch(() => null),
   ]);
 
   let traffic: AmbientTrafficBundle | null = null;
@@ -725,7 +736,6 @@ export function sampleVisibleAmbientCars(
   trackedCarId: number | null = null,
 ): AmbientCarInstance[] {
   void camera;
-  void wgs84ToLocal;
   if (!bundle) return [];
 
   const sim = getOrCreateSimulator(bundle);

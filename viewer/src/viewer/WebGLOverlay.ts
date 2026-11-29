@@ -17,7 +17,7 @@ import {
   type CosmoClockVisualState,
 } from "../data/cosmoClock.js";
 import type { PlaneMeshKind, ResolvedPlane } from "../data/planeFeed.js";
-import type { LoadedTilePixels } from "../data/releaseLoader.js";
+import type { DepthTile } from "../data/releaseLoader.js";
 import type { AmbientCarInstance } from "../data/trafficFeed.js";
 import type { RailLineId, ResolvedTrain } from "../data/trainFeed.js";
 import type {
@@ -1110,11 +1110,11 @@ export class WebGLOverlay {
   private readonly wakeMesh: { vao: WebGLVertexArrayObject; count: number };
   private readonly markerVao: WebGLVertexArrayObject;
   private readonly camera: CameraManifest;
+  private readonly uniformLocs = new Map<WebGLProgram, Map<string, WebGLUniformLocation | null>>();
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
     camera: CameraManifest,
-    depthTiles: readonly LoadedTilePixels[],
   ) {
     this.camera = camera;
     const gl = canvas.getContext("webgl2", {
@@ -1162,27 +1162,16 @@ export class WebGLOverlay {
       null,
     );
 
-    for (const tile of depthTiles) {
-      const layer = tile.row * cols + tile.col;
-      const source = tile.bitmap ?? tile.rgba;
-      gl.texSubImage3D(
-        gl.TEXTURE_2D_ARRAY,
-        0,
-        0,
-        0,
-        layer,
-        tile.width,
-        tile.height,
-        1,
-        gl.RGBA,
-        gl.UNSIGNED_BYTE,
-        source as TexImageSource,
-      );
-      if (tile.bitmap) {
-        tile.bitmap.close();
-        tile.bitmap = null;
-      }
+    // Until its tile arrives a spot counts as empty and far away, so nothing is hidden behind it
+    const fb = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.clearColor(1, 1, 0, 1);
+    for (let layer = 0; layer < cols * rows; layer++) {
+      gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, tex, 0, layer);
+      gl.clear(gl.COLOR_BUFFER_BIT);
     }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.deleteFramebuffer(fb);
 
     gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
@@ -1404,6 +1393,39 @@ export class WebGLOverlay {
     gl.bindVertexArray(null);
   }
 
+  /** Uploads one depth tile and releases its bitmap. */
+  setDepthTile(tile: DepthTile): void {
+    const gl = this.gl;
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.depthArrayTex);
+    gl.texSubImage3D(
+      gl.TEXTURE_2D_ARRAY,
+      0,
+      0,
+      0,
+      tile.row * this.camera.dataTileGrid.cols + tile.col,
+      tile.bitmap.width,
+      tile.bitmap.height,
+      1,
+      gl.RGBA,
+      gl.UNSIGNED_BYTE,
+      tile.bitmap,
+    );
+    tile.bitmap.close();
+  }
+
+  /** Uniform lookups are driver calls and there are hundreds a frame: remember each one. */
+  private loc(prog: WebGLProgram, name: string): WebGLUniformLocation | null {
+    let names = this.uniformLocs.get(prog);
+    if (!names) this.uniformLocs.set(prog, (names = new Map()));
+    let found = names.get(name);
+    if (found === undefined) {
+      found = this.gl.getUniformLocation(prog, name);
+      names.set(name, found);
+    }
+    return found;
+  }
+
   setStreetlights(points: Float32Array | null): void {
     const gl = this.gl;
     if (!points || points.length < 4) {
@@ -1433,15 +1455,15 @@ export class WebGLOverlay {
     const c = this.camera;
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.depthArrayTex);
-    gl.uniform1i(gl.getUniformLocation(prog, "u_depthTiles"), 0);
-    gl.uniform1i(gl.getUniformLocation(prog, "u_imageWidth"), c.imageWidthPx);
-    gl.uniform1i(gl.getUniformLocation(prog, "u_imageHeight"), c.imageHeightPx);
-    gl.uniform1i(gl.getUniformLocation(prog, "u_dataTileSize"), c.dataTileGrid.tileSizePx);
-    gl.uniform1i(gl.getUniformLocation(prog, "u_cols"), c.dataTileGrid.cols);
-    gl.uniform1i(gl.getUniformLocation(prog, "u_rows"), c.dataTileGrid.rows);
-    gl.uniform1f(gl.getUniformLocation(prog, "u_nearM"), c.nearM);
-    gl.uniform1f(gl.getUniformLocation(prog, "u_farM"), c.farM);
-    gl.uniform1f(gl.getUniformLocation(prog, "u_dataScale"), c.dataTileGrid.scale ?? 1.0);
+    gl.uniform1i(this.loc(prog, "u_depthTiles"), 0);
+    gl.uniform1i(this.loc(prog, "u_imageWidth"), c.imageWidthPx);
+    gl.uniform1i(this.loc(prog, "u_imageHeight"), c.imageHeightPx);
+    gl.uniform1i(this.loc(prog, "u_dataTileSize"), c.dataTileGrid.tileSizePx);
+    gl.uniform1i(this.loc(prog, "u_cols"), c.dataTileGrid.cols);
+    gl.uniform1i(this.loc(prog, "u_rows"), c.dataTileGrid.rows);
+    gl.uniform1f(this.loc(prog, "u_nearM"), c.nearM);
+    gl.uniform1f(this.loc(prog, "u_farM"), c.farM);
+    gl.uniform1f(this.loc(prog, "u_dataScale"), c.dataTileGrid.scale ?? 1.0);
   }
 
   render(opts: OverlayRenderOptions): void {
@@ -1467,52 +1489,52 @@ export class WebGLOverlay {
     gl.useProgram(this.overlayProg);
     this.bindCommonDepthUniforms(this.overlayProg);
     gl.uniform2f(
-      gl.getUniformLocation(this.overlayProg, "u_viewTopLeftPx"),
+      this.loc(this.overlayProg, "u_viewTopLeftPx"),
       opts.viewTopLeftImgPx.x,
       opts.viewTopLeftImgPx.y,
     );
     gl.uniform2f(
-      gl.getUniformLocation(this.overlayProg, "u_viewBottomRightPx"),
+      this.loc(this.overlayProg, "u_viewBottomRightPx"),
       opts.viewBottomRightImgPx.x,
       opts.viewBottomRightImgPx.y,
     );
     gl.uniform4f(
-      gl.getUniformLocation(this.overlayProg, "u_glowTint"),
+      this.loc(this.overlayProg, "u_glowTint"),
       opts.glowTintRgba[0],
       opts.glowTintRgba[1],
       opts.glowTintRgba[2],
       opts.glowTintRgba[3],
     );
-    gl.uniform1f(gl.getUniformLocation(this.overlayProg, "u_nightIntensity"), opts.nightIntensity);
-    gl.uniform1f(gl.getUniformLocation(this.overlayProg, "u_showDepth"), opts.showDepthMap ? 1 : 0);
-    gl.uniform1f(gl.getUniformLocation(this.overlayProg, "u_showTileGrid"), opts.showTileGrid ? 1 : 0);
+    gl.uniform1f(this.loc(this.overlayProg, "u_nightIntensity"), opts.nightIntensity);
+    gl.uniform1f(this.loc(this.overlayProg, "u_showDepth"), opts.showDepthMap ? 1 : 0);
+    gl.uniform1f(this.loc(this.overlayProg, "u_showTileGrid"), opts.showTileGrid ? 1 : 0);
     gl.uniform1i(
-      gl.getUniformLocation(this.overlayProg, "u_workingTileSize"),
+      this.loc(this.overlayProg, "u_workingTileSize"),
       this.camera.workingGrid.tileSizePx,
     );
     gl.uniform1i(
-      gl.getUniformLocation(this.overlayProg, "u_workingOverlap"),
+      this.loc(this.overlayProg, "u_workingOverlap"),
       this.camera.workingGrid.overlapPx,
     );
-    gl.uniform1f(gl.getUniformLocation(this.overlayProg, "u_simTimeSec"), opts.simTimeSec);
+    gl.uniform1f(this.loc(this.overlayProg, "u_simTimeSec"), opts.simTimeSec);
     gl.uniform1f(
-      gl.getUniformLocation(this.overlayProg, "u_sunAltitudeDeg"),
+      this.loc(this.overlayProg, "u_sunAltitudeDeg"),
       opts.sunAltitudeDeg ?? 28,
     );
     gl.uniform1f(
-      gl.getUniformLocation(this.overlayProg, "u_reducedMotion"),
+      this.loc(this.overlayProg, "u_reducedMotion"),
       opts.reducedMotion ? 1 : 0,
     );
     gl.uniform1f(
-      gl.getUniformLocation(this.overlayProg, "u_cloudCover"),
+      this.loc(this.overlayProg, "u_cloudCover"),
       opts.cloudCover ?? 0.2,
     );
     gl.uniform1f(
-      gl.getUniformLocation(this.overlayProg, "u_mistIntensity"),
+      this.loc(this.overlayProg, "u_mistIntensity"),
       opts.mistIntensity ?? 0,
     );
     gl.uniform1f(
-      gl.getUniformLocation(this.overlayProg, "u_windSpeed"),
+      this.loc(this.overlayProg, "u_windSpeed"),
       opts.windSpeedKmh ?? 10,
     );
 
@@ -1524,24 +1546,24 @@ export class WebGLOverlay {
       gl.useProgram(this.pedProg);
       this.bindCommonDepthUniforms(this.pedProg);
       gl.uniform2f(
-        gl.getUniformLocation(this.pedProg, "u_viewTopLeftPx"),
+        this.loc(this.pedProg, "u_viewTopLeftPx"),
         opts.viewTopLeftImgPx.x,
         opts.viewTopLeftImgPx.y,
       );
       gl.uniform2f(
-        gl.getUniformLocation(this.pedProg, "u_viewBottomRightPx"),
+        this.loc(this.pedProg, "u_viewBottomRightPx"),
         opts.viewBottomRightImgPx.x,
         opts.viewBottomRightImgPx.y,
       );
-      gl.uniform1f(gl.getUniformLocation(this.pedProg, "u_pedAlpha"), opts.pedAlpha);
-      gl.uniform1f(gl.getUniformLocation(this.pedProg, "u_simTimeSec"), opts.simTimeSec);
-      gl.uniform1f(gl.getUniformLocation(this.pedProg, "u_rainIntensity"), opts.rainIntensity);
+      gl.uniform1f(this.loc(this.pedProg, "u_pedAlpha"), opts.pedAlpha);
+      gl.uniform1f(this.loc(this.pedProg, "u_simTimeSec"), opts.simTimeSec);
+      gl.uniform1f(this.loc(this.pedProg, "u_rainIntensity"), opts.rainIntensity);
       gl.uniform1f(
-        gl.getUniformLocation(this.pedProg, "u_reducedMotion"),
+        this.loc(this.pedProg, "u_reducedMotion"),
         opts.reducedMotion ? 1 : 0,
       );
       gl.uniform3f(
-        gl.getUniformLocation(this.pedProg, "u_skyTintRgb"),
+        this.loc(this.pedProg, "u_skyTintRgb"),
         opts.skyTintRgb[0],
         opts.skyTintRgb[1],
         opts.skyTintRgb[2],
@@ -1555,16 +1577,16 @@ export class WebGLOverlay {
       gl.useProgram(this.lampProg);
       this.bindCommonDepthUniforms(this.lampProg);
       gl.uniform2f(
-        gl.getUniformLocation(this.lampProg, "u_viewTopLeftPx"),
+        this.loc(this.lampProg, "u_viewTopLeftPx"),
         opts.viewTopLeftImgPx.x,
         opts.viewTopLeftImgPx.y,
       );
       gl.uniform2f(
-        gl.getUniformLocation(this.lampProg, "u_viewBottomRightPx"),
+        this.loc(this.lampProg, "u_viewBottomRightPx"),
         opts.viewBottomRightImgPx.x,
         opts.viewBottomRightImgPx.y,
       );
-      gl.uniform1f(gl.getUniformLocation(this.lampProg, "u_nightIntensity"), opts.nightIntensity);
+      gl.uniform1f(this.loc(this.lampProg, "u_nightIntensity"), opts.nightIntensity);
       gl.bindVertexArray(this.lampVao);
       gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, this.lampCount);
     }
@@ -1628,12 +1650,12 @@ export class WebGLOverlay {
         gl.useProgram(this.carLightProg);
         this.bindCommonDepthUniforms(this.carLightProg);
         gl.uniform2f(
-          gl.getUniformLocation(this.carLightProg, "u_viewTopLeftPx"),
+          this.loc(this.carLightProg, "u_viewTopLeftPx"),
           opts.viewTopLeftImgPx.x,
           opts.viewTopLeftImgPx.y,
         );
         gl.uniform2f(
-          gl.getUniformLocation(this.carLightProg, "u_viewBottomRightPx"),
+          this.loc(this.carLightProg, "u_viewBottomRightPx"),
           opts.viewBottomRightImgPx.x,
           opts.viewBottomRightImgPx.y,
         );
@@ -1665,41 +1687,41 @@ export class WebGLOverlay {
 
       const c = this.camera;
       gl.uniform3fv(
-        gl.getUniformLocation(this.vehicleProg, "u_cameraOriginLocalM"),
+        this.loc(this.vehicleProg, "u_cameraOriginLocalM"),
         c.cameraOriginLocalM,
       );
-      gl.uniform3fv(gl.getUniformLocation(this.vehicleProg, "u_camRight"), c.basis.right);
-      gl.uniform3fv(gl.getUniformLocation(this.vehicleProg, "u_camUp"), c.basis.up);
-      gl.uniform3fv(gl.getUniformLocation(this.vehicleProg, "u_camForward"), c.basis.forward);
+      gl.uniform3fv(this.loc(this.vehicleProg, "u_camRight"), c.basis.right);
+      gl.uniform3fv(this.loc(this.vehicleProg, "u_camUp"), c.basis.up);
+      gl.uniform3fv(this.loc(this.vehicleProg, "u_camForward"), c.basis.forward);
       gl.uniform2f(
-        gl.getUniformLocation(this.vehicleProg, "u_imageOriginPx"),
+        this.loc(this.vehicleProg, "u_imageOriginPx"),
         c.imageOriginPx.x,
         c.imageOriginPx.y,
       );
-      gl.uniform1f(gl.getUniformLocation(this.vehicleProg, "u_metersPerPixel"), c.metersPerPixel);
+      gl.uniform1f(this.loc(this.vehicleProg, "u_metersPerPixel"), c.metersPerPixel);
       gl.uniform2f(
-        gl.getUniformLocation(this.vehicleProg, "u_viewTopLeftPx"),
+        this.loc(this.vehicleProg, "u_viewTopLeftPx"),
         opts.viewTopLeftImgPx.x,
         opts.viewTopLeftImgPx.y,
       );
       gl.uniform2f(
-        gl.getUniformLocation(this.vehicleProg, "u_viewBottomRightPx"),
+        this.loc(this.vehicleProg, "u_viewBottomRightPx"),
         opts.viewBottomRightImgPx.x,
         opts.viewBottomRightImgPx.y,
       );
-      gl.uniform1f(gl.getUniformLocation(this.vehicleProg, "u_depthBiasM"), 0.14);
-      gl.uniform1f(gl.getUniformLocation(this.vehicleProg, "u_xrayMode"), opts.xrayOcclusion ? 1 : 0);
+      gl.uniform1f(this.loc(this.vehicleProg, "u_depthBiasM"), 0.14);
+      gl.uniform1f(this.loc(this.vehicleProg, "u_xrayMode"), opts.xrayOcclusion ? 1 : 0);
 
-      const uOriginLoc = gl.getUniformLocation(this.vehicleProg, "u_vehicleOriginLocalM");
-      const uHeadingLoc = gl.getUniformLocation(this.vehicleProg, "u_headingRad");
-      const uWheelRollLoc = gl.getUniformLocation(this.vehicleProg, "u_wheelRollRad");
-      const uScaleLoc = gl.getUniformLocation(this.vehicleProg, "u_meshScale");
-      const uTintLoc = gl.getUniformLocation(this.vehicleProg, "u_tint");
-      const uSelectedLoc = gl.getUniformLocation(this.vehicleProg, "u_isSelected");
-      const uGhostLoc = gl.getUniformLocation(this.vehicleProg, "u_occludedGhostAlpha");
-      const uOutlineExpandLoc = gl.getUniformLocation(this.vehicleProg, "u_outlineExpandM");
-      const uIsOutlineLoc = gl.getUniformLocation(this.vehicleProg, "u_isOutline");
-      const uAlphaLoc = gl.getUniformLocation(this.vehicleProg, "u_alpha");
+      const uOriginLoc = this.loc(this.vehicleProg, "u_vehicleOriginLocalM");
+      const uHeadingLoc = this.loc(this.vehicleProg, "u_headingRad");
+      const uWheelRollLoc = this.loc(this.vehicleProg, "u_wheelRollRad");
+      const uScaleLoc = this.loc(this.vehicleProg, "u_meshScale");
+      const uTintLoc = this.loc(this.vehicleProg, "u_tint");
+      const uSelectedLoc = this.loc(this.vehicleProg, "u_isSelected");
+      const uGhostLoc = this.loc(this.vehicleProg, "u_occludedGhostAlpha");
+      const uOutlineExpandLoc = this.loc(this.vehicleProg, "u_outlineExpandM");
+      const uIsOutlineLoc = this.loc(this.vehicleProg, "u_isOutline");
+      const uAlphaLoc = this.loc(this.vehicleProg, "u_alpha");
       const vBri = Math.max(0.84, opts.vehicleBrightness);
 
       gl.uniform1f(uWheelRollLoc, 0);
@@ -1910,7 +1932,7 @@ export class WebGLOverlay {
       const planeScale = Math.min(2.15, Math.max(0.95, 0.85 + imgPxPerCssPx * 0.14));
       if (planes.length > 0 && !opts.xrayOcclusion) {
         gl.depthMask(false);
-        gl.uniform1f(gl.getUniformLocation(this.vehicleProg, "u_depthBiasM"), 3.0);
+        gl.uniform1f(this.loc(this.vehicleProg, "u_depthBiasM"), 3.0);
         gl.uniform1f(uSelectedLoc, 0);
         gl.uniform1f(uGhostLoc, 0);
         gl.uniform1f(uAlphaLoc, Math.max(0.05, 0.22 * (1.0 - opts.nightIntensity * 0.72)));
@@ -1926,7 +1948,7 @@ export class WebGLOverlay {
           gl.drawArrays(gl.TRIANGLES, 0, sMesh.count);
         }
         gl.depthMask(true);
-        gl.uniform1f(gl.getUniformLocation(this.vehicleProg, "u_depthBiasM"), 0.14);
+        gl.uniform1f(this.loc(this.vehicleProg, "u_depthBiasM"), 0.14);
       }
 
       // 2h-3D. Cosmo Clock 21 true 3D plinth, splayed A-frame legs, rotating twin truss wheel & 24 gondolas
@@ -1950,7 +1972,7 @@ export class WebGLOverlay {
           0,
         ];
 
-        gl.uniform1f(gl.getUniformLocation(this.vehicleProg, "u_depthBiasM"), 28.0);
+        gl.uniform1f(this.loc(this.vehicleProg, "u_depthBiasM"), 28.0);
         gl.uniform1f(uSelectedLoc, 0);
         gl.uniform1f(uGhostLoc, 0);
 
@@ -2032,7 +2054,7 @@ export class WebGLOverlay {
         }
 
         gl.uniform1f(uWheelRollLoc, 0);
-        gl.uniform1f(gl.getUniformLocation(this.vehicleProg, "u_depthBiasM"), 0.14);
+        gl.uniform1f(this.loc(this.vehicleProg, "u_depthBiasM"), 0.14);
       }
     }
 
@@ -2067,57 +2089,57 @@ export class WebGLOverlay {
       gl.useProgram(this.cosmoProg);
       this.bindCommonDepthUniforms(this.cosmoProg);
       gl.uniform3fv(
-        gl.getUniformLocation(this.cosmoProg, "u_cameraOriginLocalM"),
+        this.loc(this.cosmoProg, "u_cameraOriginLocalM"),
         c.cameraOriginLocalM,
       );
-      gl.uniform3fv(gl.getUniformLocation(this.cosmoProg, "u_camRight"), c.basis.right);
-      gl.uniform3fv(gl.getUniformLocation(this.cosmoProg, "u_camUp"), c.basis.up);
-      gl.uniform3fv(gl.getUniformLocation(this.cosmoProg, "u_camForward"), c.basis.forward);
+      gl.uniform3fv(this.loc(this.cosmoProg, "u_camRight"), c.basis.right);
+      gl.uniform3fv(this.loc(this.cosmoProg, "u_camUp"), c.basis.up);
+      gl.uniform3fv(this.loc(this.cosmoProg, "u_camForward"), c.basis.forward);
       gl.uniform2f(
-        gl.getUniformLocation(this.cosmoProg, "u_imageOriginPx"),
+        this.loc(this.cosmoProg, "u_imageOriginPx"),
         c.imageOriginPx.x,
         c.imageOriginPx.y,
       );
-      gl.uniform1f(gl.getUniformLocation(this.cosmoProg, "u_metersPerPixel"), c.metersPerPixel);
+      gl.uniform1f(this.loc(this.cosmoProg, "u_metersPerPixel"), c.metersPerPixel);
       gl.uniform2f(
-        gl.getUniformLocation(this.cosmoProg, "u_viewTopLeftPx"),
+        this.loc(this.cosmoProg, "u_viewTopLeftPx"),
         opts.viewTopLeftImgPx.x,
         opts.viewTopLeftImgPx.y,
       );
       gl.uniform2f(
-        gl.getUniformLocation(this.cosmoProg, "u_viewBottomRightPx"),
+        this.loc(this.cosmoProg, "u_viewBottomRightPx"),
         opts.viewBottomRightImgPx.x,
         opts.viewBottomRightImgPx.y,
       );
       gl.uniform3f(
-        gl.getUniformLocation(this.cosmoProg, "u_centerLocalM"),
+        this.loc(this.cosmoProg, "u_centerLocalM"),
         clockCenter[0],
         clockCenter[1],
         clockCenter[2],
       );
       gl.uniform3f(
-        gl.getUniformLocation(this.cosmoProg, "u_wheelRightLocal"),
+        this.loc(this.cosmoProg, "u_wheelRightLocal"),
         wheelRightLocal[0],
         wheelRightLocal[1],
         0,
       );
       gl.uniform1f(
-        gl.getUniformLocation(this.cosmoProg, "u_radiusM"),
+        this.loc(this.cosmoProg, "u_radiusM"),
         COSMO_CLOCK_ORIGIN.wheelRadiusM,
       );
-      gl.uniform1f(gl.getUniformLocation(this.cosmoProg, "u_nightIntensity"), opts.nightIntensity);
-      gl.uniform1f(gl.getUniformLocation(this.cosmoProg, "u_xrayMode"), opts.xrayOcclusion ? 1 : 0);
-      gl.uniform1f(gl.getUniformLocation(this.cosmoProg, "u_simTimeSec"), opts.simTimeSec);
-      gl.uniform1f(gl.getUniformLocation(this.cosmoProg, "u_wheelAngleRad"), cosmo.wheelAngleRad);
-      gl.uniform1f(gl.getUniformLocation(this.cosmoProg, "u_showMode"), cosmo.showMode);
+      gl.uniform1f(this.loc(this.cosmoProg, "u_nightIntensity"), opts.nightIntensity);
+      gl.uniform1f(this.loc(this.cosmoProg, "u_xrayMode"), opts.xrayOcclusion ? 1 : 0);
+      gl.uniform1f(this.loc(this.cosmoProg, "u_simTimeSec"), opts.simTimeSec);
+      gl.uniform1f(this.loc(this.cosmoProg, "u_wheelAngleRad"), cosmo.wheelAngleRad);
+      gl.uniform1f(this.loc(this.cosmoProg, "u_showMode"), cosmo.showMode);
       gl.uniform4i(
-        gl.getUniformLocation(this.cosmoProg, "u_clockDigits"),
+        this.loc(this.cosmoProg, "u_clockDigits"),
         cosmo.digits[0],
         cosmo.digits[1],
         cosmo.digits[2],
         cosmo.digits[3],
       );
-      gl.uniform1f(gl.getUniformLocation(this.cosmoProg, "u_colonOn"), cosmo.colonOn ? 1 : 0);
+      gl.uniform1f(this.loc(this.cosmoProg, "u_colonOn"), cosmo.colonOn ? 1 : 0);
 
       gl.bindVertexArray(this.cosmoVao);
       gl.drawArrays(gl.TRIANGLES, 0, 6);
@@ -2127,35 +2149,35 @@ export class WebGLOverlay {
     gl.disable(gl.DEPTH_TEST);
     gl.useProgram(this.cloudProg);
     gl.uniform2f(
-      gl.getUniformLocation(this.cloudProg, "u_viewTopLeftPx"),
+      this.loc(this.cloudProg, "u_viewTopLeftPx"),
       opts.viewTopLeftImgPx.x,
       opts.viewTopLeftImgPx.y,
     );
     gl.uniform2f(
-      gl.getUniformLocation(this.cloudProg, "u_viewBottomRightPx"),
+      this.loc(this.cloudProg, "u_viewBottomRightPx"),
       opts.viewBottomRightImgPx.x,
       opts.viewBottomRightImgPx.y,
     );
-    gl.uniform1i(gl.getUniformLocation(this.cloudProg, "u_imageWidth"), this.camera.imageWidthPx);
-    gl.uniform1i(gl.getUniformLocation(this.cloudProg, "u_imageHeight"), this.camera.imageHeightPx);
-    gl.uniform1f(gl.getUniformLocation(this.cloudProg, "u_imgPxPerCssPx"), imgPxPerCssPx);
-    gl.uniform1f(gl.getUniformLocation(this.cloudProg, "u_simTimeSec"), opts.simTimeSec);
-    gl.uniform1f(gl.getUniformLocation(this.cloudProg, "u_cloudCover"), opts.cloudCover ?? 0.25);
-    gl.uniform1f(gl.getUniformLocation(this.cloudProg, "u_reducedMotion"), opts.reducedMotion ? 1 : 0);
+    gl.uniform1i(this.loc(this.cloudProg, "u_imageWidth"), this.camera.imageWidthPx);
+    gl.uniform1i(this.loc(this.cloudProg, "u_imageHeight"), this.camera.imageHeightPx);
+    gl.uniform1f(this.loc(this.cloudProg, "u_imgPxPerCssPx"), imgPxPerCssPx);
+    gl.uniform1f(this.loc(this.cloudProg, "u_simTimeSec"), opts.simTimeSec);
+    gl.uniform1f(this.loc(this.cloudProg, "u_cloudCover"), opts.cloudCover ?? 0.25);
+    gl.uniform1f(this.loc(this.cloudProg, "u_reducedMotion"), opts.reducedMotion ? 1 : 0);
     gl.uniform3f(
-      gl.getUniformLocation(this.cloudProg, "u_cloudShadowRgb"),
+      this.loc(this.cloudProg, "u_cloudShadowRgb"),
       opts.cloudShadowRgb[0],
       opts.cloudShadowRgb[1],
       opts.cloudShadowRgb[2],
     );
     gl.uniform3f(
-      gl.getUniformLocation(this.cloudProg, "u_cloudBaseRgb"),
+      this.loc(this.cloudProg, "u_cloudBaseRgb"),
       opts.cloudBaseRgb[0],
       opts.cloudBaseRgb[1],
       opts.cloudBaseRgb[2],
     );
     gl.uniform3f(
-      gl.getUniformLocation(this.cloudProg, "u_cloudHighlightRgb"),
+      this.loc(this.cloudProg, "u_cloudHighlightRgb"),
       opts.cloudHighlightRgb[0],
       opts.cloudHighlightRgb[1],
       opts.cloudHighlightRgb[2],
@@ -2172,40 +2194,40 @@ export class WebGLOverlay {
 
       const c = this.camera;
       gl.uniform3fv(
-        gl.getUniformLocation(this.vehicleProg, "u_cameraOriginLocalM"),
+        this.loc(this.vehicleProg, "u_cameraOriginLocalM"),
         c.cameraOriginLocalM,
       );
-      gl.uniform3fv(gl.getUniformLocation(this.vehicleProg, "u_camRight"), c.basis.right);
-      gl.uniform3fv(gl.getUniformLocation(this.vehicleProg, "u_camUp"), c.basis.up);
-      gl.uniform3fv(gl.getUniformLocation(this.vehicleProg, "u_camForward"), c.basis.forward);
+      gl.uniform3fv(this.loc(this.vehicleProg, "u_camRight"), c.basis.right);
+      gl.uniform3fv(this.loc(this.vehicleProg, "u_camUp"), c.basis.up);
+      gl.uniform3fv(this.loc(this.vehicleProg, "u_camForward"), c.basis.forward);
       gl.uniform2f(
-        gl.getUniformLocation(this.vehicleProg, "u_imageOriginPx"),
+        this.loc(this.vehicleProg, "u_imageOriginPx"),
         c.imageOriginPx.x,
         c.imageOriginPx.y,
       );
-      gl.uniform1f(gl.getUniformLocation(this.vehicleProg, "u_metersPerPixel"), c.metersPerPixel);
+      gl.uniform1f(this.loc(this.vehicleProg, "u_metersPerPixel"), c.metersPerPixel);
       gl.uniform2f(
-        gl.getUniformLocation(this.vehicleProg, "u_viewTopLeftPx"),
+        this.loc(this.vehicleProg, "u_viewTopLeftPx"),
         opts.viewTopLeftImgPx.x,
         opts.viewTopLeftImgPx.y,
       );
       gl.uniform2f(
-        gl.getUniformLocation(this.vehicleProg, "u_viewBottomRightPx"),
+        this.loc(this.vehicleProg, "u_viewBottomRightPx"),
         opts.viewBottomRightImgPx.x,
         opts.viewBottomRightImgPx.y,
       );
-      gl.uniform1f(gl.getUniformLocation(this.vehicleProg, "u_depthBiasM"), 500.0);
-      gl.uniform1f(gl.getUniformLocation(this.vehicleProg, "u_xrayMode"), opts.xrayOcclusion ? 1 : 0);
+      gl.uniform1f(this.loc(this.vehicleProg, "u_depthBiasM"), 500.0);
+      gl.uniform1f(this.loc(this.vehicleProg, "u_xrayMode"), opts.xrayOcclusion ? 1 : 0);
 
-      const uOriginLoc = gl.getUniformLocation(this.vehicleProg, "u_vehicleOriginLocalM");
-      const uHeadingLoc = gl.getUniformLocation(this.vehicleProg, "u_headingRad");
-      const uScaleLoc = gl.getUniformLocation(this.vehicleProg, "u_meshScale");
-      const uTintLoc = gl.getUniformLocation(this.vehicleProg, "u_tint");
-      const uSelectedLoc = gl.getUniformLocation(this.vehicleProg, "u_isSelected");
-      const uGhostLoc = gl.getUniformLocation(this.vehicleProg, "u_occludedGhostAlpha");
-      const uOutlineExpandLoc = gl.getUniformLocation(this.vehicleProg, "u_outlineExpandM");
-      const uIsOutlineLoc = gl.getUniformLocation(this.vehicleProg, "u_isOutline");
-      const uAlphaLoc = gl.getUniformLocation(this.vehicleProg, "u_alpha");
+      const uOriginLoc = this.loc(this.vehicleProg, "u_vehicleOriginLocalM");
+      const uHeadingLoc = this.loc(this.vehicleProg, "u_headingRad");
+      const uScaleLoc = this.loc(this.vehicleProg, "u_meshScale");
+      const uTintLoc = this.loc(this.vehicleProg, "u_tint");
+      const uSelectedLoc = this.loc(this.vehicleProg, "u_isSelected");
+      const uGhostLoc = this.loc(this.vehicleProg, "u_occludedGhostAlpha");
+      const uOutlineExpandLoc = this.loc(this.vehicleProg, "u_outlineExpandM");
+      const uIsOutlineLoc = this.loc(this.vehicleProg, "u_isOutline");
+      const uAlphaLoc = this.loc(this.vehicleProg, "u_alpha");
 
       const planeScale = Math.min(2.15, Math.max(0.95, 0.85 + imgPxPerCssPx * 0.14));
       const vBri = Math.max(0.90, opts.vehicleBrightness) * (1.0 + opts.nightIntensity * 0.22);
@@ -2244,17 +2266,17 @@ export class WebGLOverlay {
     gl.useProgram(this.markerProg);
     this.bindCommonDepthUniforms(this.markerProg);
     gl.uniform2f(
-      gl.getUniformLocation(this.markerProg, "u_viewTopLeftPx"),
+      this.loc(this.markerProg, "u_viewTopLeftPx"),
       opts.viewTopLeftImgPx.x,
       opts.viewTopLeftImgPx.y,
     );
     gl.uniform2f(
-      gl.getUniformLocation(this.markerProg, "u_viewBottomRightPx"),
+      this.loc(this.markerProg, "u_viewBottomRightPx"),
       opts.viewBottomRightImgPx.x,
       opts.viewBottomRightImgPx.y,
     );
     gl.uniform2f(
-      gl.getUniformLocation(this.markerProg, "u_viewportCssSize"),
+      this.loc(this.markerProg, "u_viewportCssSize"),
       opts.viewportCssWidth,
       opts.viewportCssHeight,
     );
@@ -2270,12 +2292,12 @@ export class WebGLOverlay {
       ring: readonly [number, number, number, number],
     ) => {
       const img = localToImage(this.camera, wgs84ToLocal(this.camera, lon, lat, elevM));
-      gl.uniform2f(gl.getUniformLocation(this.markerProg, "u_anchorImgPx"), img.px, img.py);
-      gl.uniform1f(gl.getUniformLocation(this.markerProg, "u_anchorDepthM"), img.depthM);
-      gl.uniform1f(gl.getUniformLocation(this.markerProg, "u_radiusCssPx"), radiusCssPx);
-      gl.uniform1f(gl.getUniformLocation(this.markerProg, "u_checkDepth"), checkDepth ? 1 : 0);
-      gl.uniform4fv(gl.getUniformLocation(this.markerProg, "u_fillColor"), fill);
-      gl.uniform4fv(gl.getUniformLocation(this.markerProg, "u_ringColor"), ring);
+      gl.uniform2f(this.loc(this.markerProg, "u_anchorImgPx"), img.px, img.py);
+      gl.uniform1f(this.loc(this.markerProg, "u_anchorDepthM"), img.depthM);
+      gl.uniform1f(this.loc(this.markerProg, "u_radiusCssPx"), radiusCssPx);
+      gl.uniform1f(this.loc(this.markerProg, "u_checkDepth"), checkDepth ? 1 : 0);
+      gl.uniform4fv(this.loc(this.markerProg, "u_fillColor"), fill);
+      gl.uniform4fv(this.loc(this.markerProg, "u_ringColor"), ring);
       gl.drawArrays(gl.TRIANGLES, 0, 6);
     };
 
@@ -2309,15 +2331,15 @@ export class WebGLOverlay {
     if (opts.rainIntensity > 0.05) {
       gl.useProgram(this.rainProg);
       gl.uniform2f(
-        gl.getUniformLocation(this.rainProg, "u_viewportCssSize"),
+        this.loc(this.rainProg, "u_viewportCssSize"),
         opts.viewportCssWidth,
         opts.viewportCssHeight,
       );
-      gl.uniform1f(gl.getUniformLocation(this.rainProg, "u_simTimeSec"), opts.simTimeSec);
-      gl.uniform1f(gl.getUniformLocation(this.rainProg, "u_rainIntensity"), opts.rainIntensity);
-      gl.uniform1f(gl.getUniformLocation(this.rainProg, "u_windSlope"), opts.windSlope);
+      gl.uniform1f(this.loc(this.rainProg, "u_simTimeSec"), opts.simTimeSec);
+      gl.uniform1f(this.loc(this.rainProg, "u_rainIntensity"), opts.rainIntensity);
+      gl.uniform1f(this.loc(this.rainProg, "u_windSlope"), opts.windSlope);
       gl.uniform1f(
-        gl.getUniformLocation(this.rainProg, "u_reducedMotion"),
+        this.loc(this.rainProg, "u_reducedMotion"),
         opts.reducedMotion ? 1 : 0,
       );
       gl.bindVertexArray(this.rainVao);

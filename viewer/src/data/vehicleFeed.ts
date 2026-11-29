@@ -9,6 +9,8 @@ import {
   type VehicleSnapshot,
 } from "@small-yokohama/core";
 import type { FeedPreset } from "../state.js";
+import { fetchLiveJson } from "./liveFetch.js";
+import { releaseAssetUrl, type ReleaseLocation } from "./releaseAsset.js";
 
 export type VesselKind = "cruise" | "cruiser" | "waterbus" | "tug";
 
@@ -63,17 +65,18 @@ const FIXTURE_FILES: Record<Exclude<FeedPreset, "live">, string> = {
 };
 
 export async function fetchSnapshotForPreset(
-  baseReleaseUrl: string,
+  location: ReleaseLocation,
   preset: FeedPreset,
   liveEndpoint: string,
 ): Promise<VehicleSnapshot> {
   const url =
     preset === "live"
       ? liveEndpoint
-      : `${baseReleaseUrl}/${FIXTURE_FILES[preset]}`;
+      : releaseAssetUrl(location, FIXTURE_FILES[preset]);
 
   try {
-    const res = await fetch(url, { cache: "no-store" });
+    const cacheable = preset !== "live" && location.version !== "";
+    const res = await fetch(url, { cache: cacheable ? "default" : "no-store" });
     if (!res.ok) {
       throw new Error(`HTTP ${res.status}`);
     }
@@ -105,15 +108,8 @@ export async function fetchSnapshotForPreset(
 export async function fetchLiveBusesApi(
   endpoint = "/api/buses",
 ): Promise<LiveBusApiPayload | null> {
-  try {
-    const res = await fetch(endpoint, { cache: "no-store" });
-    if (!res.ok) return null;
-    const json = (await res.json()) as LiveBusApiPayload;
-    if (!json || !Array.isArray(json.vehicles)) return null;
-    return json;
-  } catch {
-    return null;
-  }
+  const json = await fetchLiveJson<LiveBusApiPayload>(endpoint);
+  return json && Array.isArray(json.vehicles) ? json : null;
 }
 
 function deadReckonLiveBus(v: VehicleRecord, ageSec: number): VehicleRecord {

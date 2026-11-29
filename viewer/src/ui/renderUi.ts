@@ -745,6 +745,8 @@ function buildStationBoardHtml(
   `;
 }
 
+const renderedCardHtml = new WeakMap<HTMLElement, string>();
+
 export function renderCard(
   el: HTMLElement,
   state: ViewerState,
@@ -1055,7 +1057,7 @@ export function renderCard(
       </div>`
     : "";
 
-  el.innerHTML = `
+  const html = `
     <div class="card-eyebrow">${escapeHtml(d.selectedEyebrow)}</div>
     <div class="card-head">
       <div>
@@ -1096,6 +1098,13 @@ export function renderCard(
       ${directionsHtml}
     </div>
   `;
+  // The card of a moving thing refreshes several times a second: leave it alone when nothing
+  // changed, and keep keyboard focus on the same control when it did
+  if (renderedCardHtml.get(el) === html) return;
+  renderedCardHtml.set(el, html);
+  const focusedId = el.contains(document.activeElement) ? document.activeElement?.id : "";
+  el.innerHTML = html;
+  if (focusedId) el.querySelector<HTMLElement>(`#${focusedId}`)?.focus({ preventScroll: true });
 
   el.querySelector("#btn-card-close")?.addEventListener("click", handlers.onClearSelection);
   el.querySelector("#btn-follow")?.addEventListener("click", handlers.onToggleFollow);
@@ -1239,8 +1248,8 @@ export function renderSq(
     <button type="button" id="btn-sound" ${soundSupported ? "" : "hidden"} aria-pressed="${state.soundOn}" title="${escapeHtml(soundTip)}" aria-label="${escapeHtml(soundTip)}">
       ${
         state.soundOn
-          ? `<svg viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18.3 6.3a8 8 0 0 1 0 11.4"/></svg>`
-          : `<svg viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></svg>`
+          ? `<svg viewBox="0 0 24 24"><path d="M3.5 9.2h3.8l5-4.2v14l-5-4.2H3.5z"/><path d="M15.6 9.6q2.3 2.4 0 4.8M18 7q4.6 5 0 10"/></svg>`
+          : `<svg viewBox="0 0 24 24"><path d="M3.5 9.2h3.8l5-4.2v14l-5-4.2H3.5z"/><path d="M15.6 10l4.4 4M20 10l-4.4 4"/></svg>`
       }
     </button>
     <button type="button" class="compass" id="btn-compass" title="${escapeHtml(d.compassTip)}" aria-label="${escapeHtml(d.compassTip)}">

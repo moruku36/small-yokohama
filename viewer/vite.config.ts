@@ -11,6 +11,12 @@ export default defineConfig({
   build: {
     outDir: "dist",
     emptyOutDir: true,
+    rollupOptions: {
+      output: {
+        // the deep-zoom library rarely changes: keep it cached across app deploys
+        manualChunks: { openseadragon: ["openseadragon"] },
+      },
+    },
   },
   server: {
     port: 5173,
