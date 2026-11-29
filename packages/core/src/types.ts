@@ -255,6 +255,10 @@ export interface Landmark {
   levels?: number;
   googleMapsUrl?: string;
   tier?: 1 | 2 | 3;
+  /** Height of the label's anchor, when it differs from the default above elevationM. */
+  labelElevM?: number;
+  /** Other names this place is found by in search. */
+  aliases?: ReadonlyArray<{ ja: string; en: string }>;
 }
 
 export interface PoiRecord {
@@ -274,6 +278,8 @@ export interface PoiRecord {
   descriptionEn: string;
   tier: 1 | 2 | 3;
   googleMapsUrl: string;
+  /** Height of the label's anchor, when it differs from the default above elevationM. */
+  labelElevM?: number;
 }
 
 export interface SceneFeatureRecord {

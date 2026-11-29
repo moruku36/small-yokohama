@@ -37,6 +37,8 @@ interface ProjectedPoi {
   px: number;
   py: number;
   label: string;
+  /** Lower anchor used when the label does not fit at (px, py); same as py for most places. */
+  fallbackPy: number;
 }
 
 const HIDDEN_PIN_CATEGORIES = new Set([
@@ -119,8 +121,10 @@ export class LabelLayer {
       const label = (lang === "en" ? poi.nameEn : poi.nameJa).trim();
       if (!label) continue;
       // Anchor slightly above building roof / deck so label floats cleanly above geometry
-      const anchorZ = (poi.elevationM ?? 0) + Math.min(poi.heightM ?? 6, 22);
-      const img = wgs84ToImage(bundle.camera, poi.lon, poi.lat, anchorZ);
+      const roofZ = (poi.elevationM ?? 0) + Math.min(poi.heightM ?? 6, 22);
+      const img = wgs84ToImage(bundle.camera, poi.lon, poi.lat, poi.labelElevM ?? roofZ);
+      const fallbackPy =
+        poi.labelElevM === undefined ? img.py : wgs84ToImage(bundle.camera, poi.lon, poi.lat, roofZ).py;
       if (
         img.px < 0 ||
         img.py < 0 ||
@@ -129,7 +133,7 @@ export class LabelLayer {
       ) {
         continue;
       }
-      projected.push({ poi, px: img.px, py: img.py, label });
+      projected.push({ poi, px: img.px, py: img.py, fallbackPy, label });
     }
 
     this.projectedCache = projected;
@@ -152,7 +156,7 @@ export class LabelLayer {
     if (!sel) return null;
     if (sel.kind === "landmark") {
       const lm = sel.landmark;
-      const img = wgs84ToImage(bundle.camera, lm.lon, lm.lat, lm.elevationM);
+      const img = wgs84ToImage(bundle.camera, lm.lon, lm.lat, lm.labelElevM ?? lm.elevationM);
       return {
         px: img.px,
         py: img.py,
@@ -162,7 +166,7 @@ export class LabelLayer {
     }
     if (sel.kind === "poi") {
       const p = sel.poi;
-      const anchorZ = (p.elevationM ?? 0) + Math.min(p.heightM ?? 6, 22);
+      const anchorZ = p.labelElevM ?? (p.elevationM ?? 0) + Math.min(p.heightM ?? 6, 22);
       const img = wgs84ToImage(bundle.camera, p.lon, p.lat, anchorZ);
       return {
         px: img.px,
@@ -383,34 +387,37 @@ export class LabelLayer {
         }
 
         const cssX = ((item.px - bounds.topLeft.x) / spanX) * bounds.widthCssPx;
-        const cssY = ((item.py - bounds.topLeft.y) / spanY) * bounds.heightCssPx;
-        if (
-          cssX < 28 ||
-          cssX > bounds.widthCssPx - 28 ||
-          cssY < 32 ||
-          cssY > bounds.heightCssPx - 30
-        ) {
-          continue;
-        }
-
         const size = estimateLabelSize(item.label, item.poi.tier, isNarrow);
         const pad = isNarrow ? 8 : 12;
-        const box: UiRect = {
-          l: cssX - size.w * 0.5 - pad,
-          r: cssX + size.w * 0.5 + pad,
-          t: cssY - size.h - 8 - pad,
-          b: cssY + pad,
+        // edgePad: how much of the box's padding may hang over the screen's side margins
+        const fit = (py: number, edgePad = 0): { cssY: number; box: UiRect } | null => {
+          const cssY = ((py - bounds.topLeft.y) / spanY) * bounds.heightCssPx;
+          if (
+            cssX < 28 ||
+            cssX > bounds.widthCssPx - 28 ||
+            cssY < 32 ||
+            cssY > bounds.heightCssPx - 30
+          ) {
+            return null;
+          }
+          const box: UiRect = {
+            l: cssX - size.w * 0.5 - pad,
+            r: cssX + size.w * 0.5 + pad,
+            t: cssY - size.h - 8 - pad,
+            b: cssY + pad,
+          };
+          return box.l < 6 - edgePad ||
+            box.r > bounds.widthCssPx - 6 + edgePad ||
+            box.t < 6 ||
+            box.b > bounds.heightCssPx - 6 ||
+            rectIntersectsAny(box, placedBoxes)
+            ? null
+            : { cssY, box };
         };
-
-        if (
-          box.l < 6 ||
-          box.r > bounds.widthCssPx - 6 ||
-          box.t < 6 ||
-          box.b > bounds.heightCssPx - 6 ||
-          rectIntersectsAny(box, placedBoxes)
-        ) {
-          continue;
-        }
+        const placed =
+          fit(item.py) ?? (item.fallbackPy !== item.py ? fit(item.fallbackPy, pad) : null);
+        if (!placed) continue;
+        const { cssY, box } = placed;
 
         placedBoxes.push(box);
         const btn = document.createElement("button");
