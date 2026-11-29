@@ -192,8 +192,10 @@ describe("Phase 3: Ride Along, Cosmo Clock 21, walking umbrellas, water shimmer 
     }
 
     expect(VEHICLE_VERT).toContain("u_wheelRollRad");
-    expect(COSMO_CLOCK_ORIGIN.faceNormalAzimuthDeg).toBeGreaterThanOrEqual(10);
-    expect(COSMO_CLOCK_ORIGIN.faceNormalAzimuthDeg).toBeLessThanOrEqual(40);
+    // a three-quarter view: turned from the camera (45°), but not so far that the clock is unreadable
+    const turnDeg = Math.abs(COSMO_CLOCK_ORIGIN.faceNormalAzimuthDeg - 45);
+    expect(turnDeg).toBeGreaterThanOrEqual(5);
+    expect(turnDeg).toBeLessThanOrEqual(35);
 
     const numLiteral = /^-?\d+(?:\.\d+)?$/;
     for (const src of [COSMO_FRAG, OVERLAY_FRAG]) {
