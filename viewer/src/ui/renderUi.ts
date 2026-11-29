@@ -197,7 +197,9 @@ function buildSearchResultsHtml(
 
   for (const lm of bundle.landmarks) {
     const title = state.lang === "en" ? lm.nameEn : lm.nameJa;
-    const hay = `${lm.nameJa} ${lm.nameEn} ${lm.category} ${lm.address ?? ""}`.toLowerCase();
+    const aliases = lm.aliases ?? [];
+    const aliasText = aliases.map((a) => ` ${a.ja} ${a.en}`).join("");
+    const hay = `${lm.nameJa} ${lm.nameEn} ${lm.category} ${lm.address ?? ""}${aliasText}`.toLowerCase();
     if (!q || hay.includes(q)) {
       hits.push({
         kind: "landmark",
@@ -207,6 +209,7 @@ function buildSearchResultsHtml(
         score: lm.tier === 1 ? 0 : 1,
       });
       seenKeys.add(`${lm.nameJa.toLowerCase()}|${lm.nameEn.toLowerCase()}`);
+      for (const a of aliases) seenKeys.add(`${a.ja.toLowerCase()}|${a.en.toLowerCase()}`);
     }
   }
 

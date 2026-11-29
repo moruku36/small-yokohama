@@ -15,6 +15,7 @@ import {
   releaseLocationFromPointer,
   type ReleaseLocation,
 } from "./releaseAsset.js";
+import { cleanOsmName, cleanReleasePlaces } from "./releaseCleanup.js";
 import { SurfaceIdTiles, fetchSurfaceIdTile } from "./surfaceIdTiles.js";
 
 const HAS_JA = /[\u3040-\u30ff\u3400-\u9fff\uff65-\uff9f]/;
@@ -124,8 +125,8 @@ export function buildNamedBuildingsIndex(
   for (let i = 0; i < buildings.records.length; i++) {
     const rec = buildings.records[i];
     if (!rec) continue;
-    const nameJa = (rec[7] ?? "").trim();
-    const rawEn = (rec[8] ?? "").trim();
+    const nameJa = cleanOsmName((rec[7] ?? "").trim());
+    const rawEn = cleanOsmName((rec[8] ?? "").trim());
     const nameEn = rawEn && !HAS_JA.test(rawEn) ? rawEn : "";
     if (!nameJa && !nameEn) continue;
     out.push({
@@ -183,8 +184,8 @@ export function resolveFeatureById(
   const poiId = rec[13] || undefined;
   const poi = poiId ? getPoiLookup(bundle.pois).get(poiId) : undefined;
 
-  const nameJa = (rec[7] || poi?.nameJa || "").trim();
-  const rawEn = (rec[8] || poi?.nameEn || "").trim();
+  const nameJa = cleanOsmName((rec[7] || poi?.nameJa || "").trim());
+  const rawEn = cleanOsmName((rec[8] || poi?.nameEn || "").trim());
   const nameEn = rawEn && !HAS_JA.test(rawEn) ? rawEn : "";
   const address = (rec[9] || poi?.address || "").trim() || undefined;
   const yearBuilt = (rec[10] || "").trim() || undefined;
@@ -229,7 +230,7 @@ export async function loadCurrentRelease(): Promise<LoadedReleaseBundle> {
         .catch(() => null)
     : Promise.resolve(null);
 
-  const [camera, features, landmarksPayload, qaReport, buildings] = await Promise.all([
+  const [camera, rawFeatures, landmarksPayload, qaReport, buildings] = await Promise.all([
     fetchReleaseJson<CameraManifest>(location, release.cameraPath),
     fetchReleaseJson<SceneFeatureRecord[]>(location, release.featuresPath),
     fetchReleaseJson<{
@@ -269,6 +270,12 @@ export async function loadCurrentRelease(): Promise<LoadedReleaseBundle> {
     );
   };
 
+  const { landmarks, pois, features } = cleanReleasePlaces(
+    landmarksPayload.landmarks,
+    landmarksPayload.pois ?? [],
+    rawFeatures,
+  );
+
   const featureById = new Map<number, SceneFeatureRecord>();
   for (const f of features) {
     featureById.set(f.featureId, f);
@@ -282,8 +289,8 @@ export async function loadCurrentRelease(): Promise<LoadedReleaseBundle> {
     camera,
     features,
     featureById,
-    landmarks: landmarksPayload.landmarks,
-    pois: landmarksPayload.pois ?? [],
+    landmarks,
+    pois,
     buildings,
     namedBuildings,
     gcps: landmarksPayload.gcps,
