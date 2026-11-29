@@ -668,8 +668,9 @@ function pushBeam3D(
 function buildCosmoShadowMesh(): MeshData {
   const verts: number[] = [];
   const shadowRgb = [0.06, 0.08, 0.12] as const;
-  pushBoxMesh(verts, 0, -1, 0.05, 0.18, 58, 26, shadowRgb, shadowRgb);
-  pushBoxMesh(verts, 0, 12, 0.05, 0.16, 86, 14, shadowRgb, shadowRgb);
+  // just around the base: a longer one would lie across the road in front of it
+  const [halfW, halfD] = COSMO_CLOCK_ORIGIN.baseHalfM;
+  pushBoxMesh(verts, 0, 0, 0.05, 0.18, halfW * 2 + 3, halfD * 2 + 3, shadowRgb, shadowRgb);
   return finalizeMesh(verts);
 }
 
@@ -684,7 +685,8 @@ function buildCosmoStructureMesh(): MeshData {
   const drumTeal = [0.12, 0.34, 0.40] as const;
 
   // Stepped waterfront plinth & anchor footings
-  pushBoxMesh(verts, 0, 0, 0.0, 2.2, 56, 22, concreteSide, concreteDeck);
+  const [halfW, halfD] = COSMO_CLOCK_ORIGIN.baseHalfM;
+  pushBoxMesh(verts, 0, 0, 0.0, 2.2, halfW * 2, halfD * 2, concreteSide, concreteDeck);
   pushBoxMesh(verts, 0, 0, 2.2, 4.5, 50, 18, concreteSide, concreteDeck);
   for (const sx of [-1, 1] as const) {
     for (const sy of [-1, 1] as const) {

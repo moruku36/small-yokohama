@@ -204,22 +204,43 @@ test("keeps working after a trip through the back/forward cache and a lost GPU c
   expect(pageErrors).toEqual([]);
 });
 
-test("leaves Space to the focused button and does not swallow clicks on a moving card", async ({ page }) => {
+test("leaves Space to the focused button", async ({ page }) => {
   const firstTile = waitForTile(page);
-  await page.goto("/?lang=en&sun=12&intro=0&at=35.4523,139.6426,900m");
+  await page.goto("/?lang=en&sun=12&intro=0");
   await firstTile;
-  await page.evaluate(() => document.querySelector<HTMLButtonElement>(".bus-pill:not([hidden]), .boat-pill:not([hidden])")!.click());
-  const follow = page.locator("#btn-follow");
-  await expect(follow).toHaveAttribute("aria-pressed", "true");
-  for (const pressed of ["false", "true", "false", "true"]) {
-    const at = await page.evaluate(() => document.querySelector("#btn-follow")!.getBoundingClientRect().toJSON());
-    await page.mouse.move(at.x + 12, at.y + at.height / 2);
-    await page.mouse.down();
-    await page.waitForTimeout(400);
-    await page.mouse.up();
-    await expect(follow).toHaveAttribute("aria-pressed", pressed);
-  }
   await page.locator("#btn-about").focus();
   await page.keyboard.press("Space");
   await expect(page.locator("#about-modal")).toBeVisible();
+});
+
+// A button rebuilt between press and release never gets its click. Checked on the node itself:
+// timing real clicks against the refresh depends on how fast the machine renders.
+test("keeps the buttons of a moving card in place while they are pressed", async ({ page }) => {
+  test.slow(); // software rendering can drop to a frame a second
+  const firstTile = waitForTile(page);
+  await page.goto("/?lang=en&sun=12&intro=0&at=35.4523,139.6426,900m");
+  await firstTile;
+  await page.waitForSelector(".bus-pill:not([hidden])", { state: "attached" });
+  await page.evaluate(() => document.querySelector<HTMLButtonElement>(".bus-pill:not([hidden])")!.click());
+  await page.waitForSelector("#btn-follow");
+  const result = await page.evaluate(async () => {
+    const button = () => document.querySelector("#btn-follow")!;
+    const send = (type: string) => button().dispatchEvent(new PointerEvent(type, { bubbles: true }));
+    const isRebuilt = async (node: Element, ms: number) => {
+      const until = performance.now() + ms;
+      while (node.isConnected && performance.now() < until) await new Promise((done) => setTimeout(done, 20));
+      return !node.isConnected;
+    };
+    const idle = await isRebuilt(button(), 8000);
+    send("pointerdown");
+    const pressed = await isRebuilt(button(), 1500);
+    // released and pressed again before the timer of the first release has run
+    send("pointerup");
+    send("pointerdown");
+    const pressedAgain = await isRebuilt(button(), 1500);
+    send("pointerup");
+    const released = await isRebuilt(button(), 8000);
+    return { idle, pressed, pressedAgain, released };
+  });
+  expect(result).toEqual({ idle: true, pressed: false, pressedAgain: false, released: true });
 });

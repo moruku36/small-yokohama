@@ -1233,12 +1233,16 @@ async function bootstrap(): Promise<void> {
 
   // Rebuilding the card between press and release would swallow the click
   let cardPressed = false;
+  let cardReleaseTimer = 0;
   const releaseCard = () => {
-    window.setTimeout(() => {
+    window.clearTimeout(cardReleaseTimer);
+    cardReleaseTimer = window.setTimeout(() => {
       cardPressed = false;
     }, 0);
   };
   cardEl.addEventListener("pointerdown", () => {
+    // on a busy page the last release may still be waiting: it must not end this press
+    window.clearTimeout(cardReleaseTimer);
     cardPressed = true;
   });
   window.addEventListener("pointerup", releaseCard);

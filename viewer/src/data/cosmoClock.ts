@@ -10,18 +10,20 @@ export interface CosmoClockVisualState {
 
 /**
  * Cosmo Clock 21 (Minato Mirai / Shinko canal waterfront):
- * Placed forward over the Shinko canal promenade so the full 3D wheel,
- * splayed A-frame legs, gondolas, and live clock stand free in front of
- * background structures with a 21° three-quarter angle toward the camera.
+ * The drawing has a tower block where the real wheel stands, so the 3D wheel stands on the plaza
+ * in front of it, 17 m from the real spot. It is turned 21° from facing the camera, on the side
+ * closer to the real wheel's north-south plane, which keeps its whole base off Kokusai Odori.
  */
 export const COSMO_CLOCK_ORIGIN = {
-  lon: 139.63708,
-  lat: 35.45562,
+  lon: 139.63692,
+  lat: 35.455461,
   hubElevM: 62.5,
   wheelRadiusM: 50.0,
   topElevM: 112.5,
-  faceNormalAzimuthDeg: 24.0,
-  planeAzimuthDeg: 294.0,
+  faceNormalAzimuthDeg: 66.0,
+  planeAzimuthDeg: 336.0,
+  /** Half width (along the wheel) and half depth of the base on the ground, in metres. */
+  baseHalfM: [28, 11],
 } as const;
 
 const SHOW_PROGRAMS: ReadonlyArray<{
