@@ -231,18 +231,16 @@ async function bootstrap(): Promise<void> {
   let [
     currentSnapshot,
     { railBundle, streetlights },
-    liveTrainsApi,
-    liveBusesApi,
-    livePlanesApi,
     ambient,
   ] = await Promise.all([
-    fetchSnapshotForPreset(bundle.baseReleaseUrl, state.feedPreset, state.liveEndpoint),
-    loadRailBundle(bundle.baseReleaseUrl),
-    fetchLiveTrainsApi(),
-    fetchLiveBusesApi(state.liveEndpoint),
-    fetchLivePlanesApi(),
-    loadAmbientFixtures(bundle.baseReleaseUrl),
+    fetchSnapshotForPreset(bundle.location, state.feedPreset, state.liveEndpoint),
+    loadRailBundle(bundle.location),
+    loadAmbientFixtures(bundle.location),
   ]);
+  // Live feeds join when they answer (see the polls below): a slow one must not delay the map
+  let liveTrainsApi: LiveTrainApiPayload | null = null;
+  let liveBusesApi: LiveBusApiPayload | null = null;
+  let livePlanesApi: LivePlaneApiPayload | null = null;
 
   let currentWeatherPayload: LiveWeatherPayload | null = null;
   const resolveCurrentWeather = () => {
@@ -300,6 +298,8 @@ async function bootstrap(): Promise<void> {
     state.tvMode = false;
     if (tvTimerId) {
       window.clearInterval(tvTimerId);
+      const at = teardownTimers.indexOf(tvTimerId);
+      if (at >= 0) teardownTimers.splice(at, 1);
       tvTimerId = 0;
     }
     if (reRender) refreshUi();
@@ -383,7 +383,11 @@ async function bootstrap(): Promise<void> {
     if (car) selectRideAlong(car, true);
   };
 
+  // Labels and badges ask for these several times a frame, and each reading forces a layout:
+  // measure when first asked, and again after the next animation tick or UI change
+  let obstacleRects: UiRect[] | null = null;
   const measureUiObstacles = (): UiRect[] => {
+    if (obstacleRects) return obstacleRects;
     const pad = 6;
     const rects: UiRect[] = [];
     const chromeEls: Array<HTMLElement | null> = [barEl, statusEl, sqEl, minimapEl];
@@ -398,10 +402,12 @@ async function bootstrap(): Promise<void> {
         b: r.bottom + pad,
       });
     }
+    obstacleRects = rects;
     return rects;
   };
 
   const syncUiLayoutMetrics = () => {
+    obstacleRects = null;
     const barRect = barEl.getBoundingClientRect();
     if (barRect.bottom > 0) {
       document.documentElement.style.setProperty("--bar-bottom", `${Math.ceil(barRect.bottom + 8)}px`);
@@ -545,6 +551,7 @@ async function bootstrap(): Promise<void> {
     if (tvLandmarks.length === 0) return;
     const lm = tvLandmarks[tvIndex % tvLandmarks.length]!;
     tvIndex++;
+    state.following = false;
     state.selected = { kind: "landmark", landmark: lm };
     mapViewer.panToLonLat(lm.lon, lm.lat, lm.elevationM);
     refreshUi();
@@ -552,11 +559,10 @@ async function bootstrap(): Promise<void> {
 
   const loadFeed = async (preset: FeedPreset) => {
     state.feedPreset = preset;
-    currentSnapshot = await fetchSnapshotForPreset(
-      bundle.baseReleaseUrl,
-      preset,
-      state.liveEndpoint,
-    );
+    const snapshot = await fetchSnapshotForPreset(bundle.location, preset, state.liveEndpoint);
+    // a slower answer for a source the visitor has since switched away from
+    if (state.feedPreset !== preset) return;
+    currentSnapshot = snapshot;
     resolvedFeed = resolveVehiclesForFrame(
       currentSnapshot,
       preset,
@@ -601,13 +607,6 @@ async function bootstrap(): Promise<void> {
       }, 220);
     }, 2000);
   };
-
-  // Report whatever failed during boot: all three checks are synchronous, so the
-  // coalescing in reportFeedError turns them into a single notice at most.
-  // Weather is checked where `initialWeather` settles, below.
-  if (!liveTrainsApi) reportFeedError("trains");
-  if (!liveBusesApi) reportFeedError("buses");
-  if (!livePlanesApi) reportFeedError("planes");
 
   /** Where the selected bus, train or ship is this frame (null when it is gone or stands still). */
   const followTarget = (): { lon: number; lat: number; elevM: number } | null => {
@@ -697,6 +696,8 @@ async function bootstrap(): Promise<void> {
       stopTv(false);
       state.activeTab = tab;
       if (tab) {
+        activeRideCar = null;
+        state.following = false;
         state.selected = null;
       }
       refreshUi();
@@ -848,6 +849,11 @@ async function bootstrap(): Promise<void> {
       state.soundOn = true;
       syncSound();
       void soundscape.enable().then((ok) => {
+        // switched off again while the browser was still starting the audio
+        if (!state.soundOn) {
+          soundscape.disable();
+          return;
+        }
         state.soundOn = ok;
         if (ok) syncSound();
         renderSq(sqEl, state, handlers);
@@ -953,6 +959,7 @@ async function bootstrap(): Promise<void> {
     },
     onClearSelection: () => {
       const hadUi = Boolean(state.selected || state.activeTab);
+      activeRideCar = null;
       state.following = false;
       state.selected = null;
       state.activeTab = null;
@@ -1066,6 +1073,11 @@ async function bootstrap(): Promise<void> {
       return;
     }
 
+    // Browser shortcuts (Ctrl +/-/0 and so on) are not ours, and neither are keys behind a dialog
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const dialogOpen = Boolean(activeStreetView) || state.aboutOpen;
+    if (dialogOpen && e.key !== "Escape") return;
+
     if (e.key === "/") {
       e.preventDefault();
       stopTv(false);
@@ -1099,7 +1111,10 @@ async function bootstrap(): Promise<void> {
     else if (e.key === "+" || e.key === "=") mapViewer.zoomBy(1.6);
     else if (e.key === "-") mapViewer.zoomBy(1 / 1.6);
     else if (e.key === "0") handlers.onResetView();
-    else if (e.key === " ") {
+    else if (
+      e.key === " " &&
+      !(e.target instanceof Element && e.target.closest("button, a, summary, [role='button']"))
+    ) {
       e.preventDefault();
       handlers.onTogglePlay();
     }
@@ -1113,7 +1128,7 @@ async function bootstrap(): Promise<void> {
 
   every(() => {
     if (state.feedPreset === "live" && !document.hidden) {
-      void fetchSnapshotForPreset(bundle.baseReleaseUrl, "live", state.liveEndpoint).then(
+      void fetchSnapshotForPreset(bundle.location, "live", state.liveEndpoint).then(
         (snap) => {
           currentSnapshot = snap;
           resolvedFeed = resolveVehiclesForFrame(
@@ -1130,58 +1145,57 @@ async function bootstrap(): Promise<void> {
     }
   }, 30_000);
 
-  every(() => {
-    if (document.hidden) return;
-    void fetchLiveBusesApi(state.liveEndpoint).then((payload: LiveBusApiPayload | null) => {
-      if (payload) {
-        liveBusesApi = payload;
-        resolvedFeed = resolveVehiclesForFrame(
-          currentSnapshot,
-          state.feedPreset,
-          state.simTimeSec,
-          Date.now(),
-          liveBusesApi,
-        );
-        mapViewer.updateState(state, resolvedFeed, resolvedTrains, false, resolvedPlanes, resolvedAirCabins);
-        syncTransitBadges();
-      } else {
-        reportFeedError("buses");
-      }
-    });
+  const pollLive = (load: () => Promise<void>, everyMs: number) => {
+    let busy = false;
+    const run = () => {
+      if (busy || document.hidden) return;
+      busy = true;
+      void load().finally(() => {
+        busy = false;
+      });
+    };
+    run();
+    every(run, everyMs);
+  };
+  const showLiveUpdate = () => {
+    mapViewer.updateState(state, resolvedFeed, resolvedTrains, false, resolvedPlanes, resolvedAirCabins);
+    syncTransitBadges();
+    updateStatus();
+  };
+
+  pollLive(async () => {
+    const payload = await fetchLiveBusesApi(state.liveEndpoint);
+    if (!payload) return reportFeedError("buses");
+    liveBusesApi = payload;
+    resolvedFeed = resolveVehiclesForFrame(
+      currentSnapshot,
+      state.feedPreset,
+      state.simTimeSec,
+      Date.now(),
+      liveBusesApi,
+    );
+    showLiveUpdate();
   }, 25_000);
 
-  every(() => {
-    if (document.hidden) return;
-    void fetchLiveTrainsApi().then((payload) => {
-      if (payload) {
-        liveTrainsApi = payload;
-        resolvedTrains = resolveTrainsForFrame(
-          railBundle,
-          liveTrainsApi,
-          state.simTimeSec,
-          sessionStartDate,
-        );
-        mapViewer.updateState(state, resolvedFeed, resolvedTrains, false, resolvedPlanes, resolvedAirCabins);
-        syncTransitBadges();
-      } else {
-        reportFeedError("trains");
-      }
-    });
+  pollLive(async () => {
+    const payload = await fetchLiveTrainsApi();
+    if (!payload) return reportFeedError("trains");
+    liveTrainsApi = payload;
+    resolvedTrains = resolveTrainsForFrame(
+      railBundle,
+      liveTrainsApi,
+      state.simTimeSec,
+      sessionStartDate,
+    );
+    showLiveUpdate();
   }, 20_000);
 
-  every(() => {
-    if (document.hidden) return;
-    void fetchLivePlanesApi().then((payload: LivePlaneApiPayload | null) => {
-      if (payload) {
-        livePlanesApi = payload;
-        resolvedPlanes = resolvePlanesForFrame(livePlanesApi, state.simTimeSec);
-        mapViewer.updateState(state, resolvedFeed, resolvedTrains, false, resolvedPlanes, resolvedAirCabins);
-        syncTransitBadges();
-        updateStatus();
-      } else {
-        reportFeedError("planes");
-      }
-    });
+  pollLive(async () => {
+    const payload = await fetchLivePlanesApi();
+    if (!payload) return reportFeedError("planes");
+    livePlanesApi = payload;
+    resolvedPlanes = resolvePlanesForFrame(livePlanesApi, state.simTimeSec);
+    showLiveUpdate();
   }, 15_000);
 
   every(() => {
@@ -1217,6 +1231,19 @@ async function bootstrap(): Promise<void> {
     if (state.soundOn && !document.hidden) syncSound();
   }, 1000);
 
+  // Rebuilding the card between press and release would swallow the click
+  let cardPressed = false;
+  const releaseCard = () => {
+    window.setTimeout(() => {
+      cardPressed = false;
+    }, 0);
+  };
+  cardEl.addEventListener("pointerdown", () => {
+    cardPressed = true;
+  });
+  window.addEventListener("pointerup", releaseCard);
+  window.addEventListener("pointercancel", releaseCard);
+
   let lastTs = performance.now();
   let lastUiRefreshTs = lastTs;
   let lastStationBoardRefreshTs = lastTs;
@@ -1229,6 +1256,7 @@ async function bootstrap(): Promise<void> {
     }
     const dtSec = Math.min(0.2, Math.max(0, (now - lastTs) / 1000));
     lastTs = now;
+    obstacleRects = null;
 
     if (state.following) {
       const target = followTarget();
@@ -1244,8 +1272,9 @@ async function bootstrap(): Promise<void> {
       (state.playing || wState.rainIntensity > 0.05 || wState.mistIntensity > 0.05) &&
       !state.reducedMotion
     ) {
-      state.simTimeSec += dtSec;
+      state.fxTimeSec += dtSec;
       if (state.playing) {
+        state.simTimeSec += dtSec;
         resolvedFeed = resolveVehiclesForFrame(
           currentSnapshot,
           state.feedPreset,
@@ -1296,7 +1325,7 @@ async function bootstrap(): Promise<void> {
           state.selected?.kind === "ridealong";
         const stationRefreshDue =
           now - lastStationBoardRefreshTs >= 1000 && isStationSelection(state.selected);
-        if (state.playing && (movingSel || stationRefreshDue)) {
+        if (state.playing && !cardPressed && (movingSel || stationRefreshDue)) {
           if (stationRefreshDue) lastStationBoardRefreshTs = now;
           const drift = mapViewer.measureMaxMarkerDriftCssPx();
           renderCard(
@@ -1343,16 +1372,18 @@ async function bootstrap(): Promise<void> {
 
   const handleVisibilityChange = () => {
     if (!document.hidden && rafId === 0) {
-      lastTs = performance.now();
+      const now = performance.now();
+      // the timetable kept going while this tab was in the background
+      if (state.playing && !state.reducedMotion) {
+        state.simTimeSec += Math.max(0, (now - lastTs) / 1000);
+      }
+      lastTs = now;
       rafId = window.requestAnimationFrame(tick);
     }
   };
   document.addEventListener("visibilitychange", handleVisibilityChange);
 
-  // Releases every timer, listener and audio node this page started. The
-  // browser does not do it for us when the document is frozen or parked in the
-  // back/forward cache, and the rAF loop would keep running against a page
-  // whose canvas is already gone.
+  // Releases every timer, listener and audio node this page started.
   const teardown = () => {
     for (const id of teardownTimers) window.clearInterval(id);
     teardownTimers.length = 0;
@@ -1360,13 +1391,33 @@ async function bootstrap(): Promise<void> {
       window.cancelAnimationFrame(rafId);
       rafId = 0;
     }
+    window.removeEventListener("pointerup", releaseCard);
+    window.removeEventListener("pointercancel", releaseCard);
     window.removeEventListener("keydown", handleKeydown);
     window.removeEventListener("resize", handleWindowResize);
     document.removeEventListener("visibilitychange", handleVisibilityChange);
     closeStreetView();
     soundscape.disable();
   };
-  window.addEventListener("pagehide", teardown, { once: true });
+  window.addEventListener("pagehide", (e) => {
+    if (!e.persisted) {
+      teardown();
+      return;
+    }
+    // Parked in the back/forward cache: the browser freezes timers and frames itself, and the
+    // visitor may come back to this very page, so only silence it
+    soundscape.disable();
+  });
+  window.addEventListener("pageshow", (e) => {
+    if (!e.persisted) return;
+    if (state.soundOn) {
+      state.soundOn = false;
+      renderSq(sqEl, state, handlers);
+    }
+    if (rafId !== 0) window.cancelAnimationFrame(rafId);
+    rafId = 0;
+    handleVisibilityChange();
+  });
 
     rafId = window.requestAnimationFrame(tick);
   } catch (err) {

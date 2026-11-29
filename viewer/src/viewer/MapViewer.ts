@@ -14,8 +14,8 @@ import {
 import type { ResolvedAirCabinGondola } from "../data/airCabinFeed.js";
 import { resolveCosmoClockState } from "../data/cosmoClock.js";
 import type { ResolvedPlane } from "../data/planeFeed.js";
+import { releaseAssetUrl } from "../data/releaseAsset.js";
 import {
-  pickFeatureIdAtImagePx,
   resolveFeatureById,
   resolveLandmarkForFeatureId,
   type LoadedReleaseBundle,
@@ -89,7 +89,9 @@ const PIN_SELECTOR = ".map-label, .search-pin, .bus-pill, .boat-pill, .train-pil
 
 export class MapViewer {
   private readonly osd: OpenSeadragon.Viewer;
-  private readonly glOverlay: WebGLOverlay | null;
+  private glOverlay: WebGLOverlay | null;
+  private streetlights: Float32Array | null = null;
+  private pedestrians: Float32Array | null = null;
   private readonly camera: CameraManifest;
   private readonly isMobile: boolean;
   private readonly inputRoot: HTMLElement;
@@ -104,6 +106,8 @@ export class MapViewer {
   private trafficBundle: AmbientTrafficBundle | null = null;
   private lastVisibleCars: AmbientCarInstance[] = [];
   private lastHourJst = 12;
+  private lastClickId = 0;
+  private depthRedrawRaf = 0;
   private weatherVisual: {
     rainIntensity: number;
     windSlope: number;
@@ -140,13 +144,19 @@ export class MapViewer {
     this.inputRoot = osdElement.parentElement ?? osdElement;
     this.skyTintEl = document.getElementById("sky-tint");
     this.veilEl = document.getElementById("veil");
-    try {
-      this.glOverlay = new WebGLOverlay(glCanvas, bundle.camera, bundle.depthTiles);
-    } catch (err) {
-      console.warn("Map overlays are unavailable; using the base map", err);
+    this.glOverlay = this.createOverlay();
+    // Phones drop the GPU context of a backgrounded tab; without this the vehicles never return
+    glCanvas.addEventListener("webglcontextlost", (e) => {
+      e.preventDefault();
       this.glOverlay = null;
-      glCanvas.hidden = true;
-    }
+    });
+    glCanvas.addEventListener("webglcontextrestored", () => {
+      if (this.isDestroyed) return;
+      this.glOverlay = this.createOverlay();
+      this.glOverlay?.setStreetlights(this.streetlights);
+      this.glOverlay?.setPedestrians(this.pedestrians);
+      this.renderOverlayFrame(true);
+    });
 
     const isFull = isFullYokohamaCamera(bundle.camera);
     this.isMobile =
@@ -214,12 +224,12 @@ export class MapViewer {
       this.callbacks.onMapLoadStateChange("failed");
     });
 
+    // "update-viewport" fires whenever the drawing is redrawn, which includes every animated frame
     const syncHandler = () => {
       this.syncCameraViewState();
-      this.renderOverlayFrame(false);
+      this.renderOverlayFrame(false, false);
     };
     this.osd.addHandler("update-viewport", syncHandler);
-    this.osd.addHandler("animation", syncHandler);
     this.osd.addHandler("resize", () => {
       this.updateViewportMinZoom(true);
       syncHandler();
@@ -239,23 +249,56 @@ export class MapViewer {
     return this.glOverlay !== null;
   }
 
+  private createOverlay(): WebGLOverlay | null {
+    let overlay: WebGLOverlay;
+    try {
+      overlay = new WebGLOverlay(this.glCanvas, this.bundle.camera);
+    } catch (err) {
+      console.warn("Map overlays are unavailable; using the base map", err);
+      this.glCanvas.hidden = true;
+      return null;
+    }
+    this.bundle
+      .loadDepthTiles((tile) => {
+        if (this.glOverlay === overlay) {
+          overlay.setDepthTile(tile);
+          this.scheduleDepthRedraw();
+        } else {
+          tile.bitmap.close();
+        }
+      })
+      .catch((err: unknown) => console.warn("Some depth tiles failed to load", err));
+    return overlay;
+  }
+
+  /** Two dozen tiles arrive in a burst: redraw once for all that came in since the last frame. */
+  private scheduleDepthRedraw(): void {
+    if (this.depthRedrawRaf) return;
+    this.depthRedrawRaf = window.requestAnimationFrame(() => {
+      this.depthRedrawRaf = 0;
+      this.renderOverlayFrame(false, false);
+    });
+  }
+
   openMap(retry = false): void {
     this.pendingCameraView = { ...this.state.cameraView };
     this.glCanvas.hidden = true;
     this.callbacks.onMapLoadStateChange("loading");
     const path = this.bundle.release.variants[this.currentVariant].dziPath;
-    const url = new URL(`${this.bundle.baseReleaseUrl}/${path}`, window.location.href);
+    const url = new URL(releaseAssetUrl(this.bundle.location, path), window.location.href);
     // A cached 404 must not prevent retrying after the release is restored.
     if (retry) url.searchParams.set("retry", String(Date.now()));
     this.osd.open({ tileSource: url.href });
   }
 
   setStreetlights(points: Float32Array | null): void {
+    this.streetlights = points;
     this.glOverlay?.setStreetlights(points);
     this.renderOverlayFrame(false, false);
   }
 
   setPedestrians(points: Float32Array | null): void {
+    this.pedestrians = points;
     this.glOverlay?.setPedestrians(points);
     this.renderOverlayFrame(false, false);
   }
@@ -791,12 +834,13 @@ export class MapViewer {
     };
 
     let hoverRaf = 0;
+    let hoverInside = false;
     let hoverX = 0;
     let hoverY = 0;
     let hoverTarget: EventTarget | null = null;
     const runHover = () => {
       hoverRaf = 0;
-      if (!this.callbacks.onHover || activePointerId !== null) return;
+      if (!this.callbacks.onHover || !hoverInside || activePointerId !== null) return;
       if (
         isUiChrome(hoverTarget) ||
         (hoverTarget instanceof Element && hoverTarget.closest(PIN_SELECTOR))
@@ -806,7 +850,16 @@ export class MapViewer {
         return;
       }
       const rect = this.osdElement.getBoundingClientRect();
-      const pick = this.pickAt(new OpenSeadragon.Point(hoverX - rect.left, hoverY - rect.top));
+      const hoverPt = new OpenSeadragon.Point(hoverX - rect.left, hoverY - rect.top);
+      const pick = this.pickAt(hoverPt);
+      if (!pick && this.osd.isOpen()) {
+        const at = this.osd.viewport.viewerElementToImageCoordinates(hoverPt);
+        if (!this.bundle.surfaceIds.isReady(at.x, at.y)) {
+          void this.bundle.surfaceIds.ensure(at.x, at.y).then(() => {
+            if (!hoverRaf && !this.isDestroyed) hoverRaf = window.requestAnimationFrame(runHover);
+          });
+        }
+      }
       this.inputRoot.classList.toggle("is-pointing", pick !== null);
       this.callbacks.onHover(pick, hoverX, hoverY);
     };
@@ -815,11 +868,13 @@ export class MapViewer {
       hoverX = e.clientX;
       hoverY = e.clientY;
       hoverTarget = e.target;
+      hoverInside = true;
       if (!hoverRaf) hoverRaf = window.requestAnimationFrame(runHover);
     };
     const onHoverLeave = () => {
       if (hoverRaf) window.cancelAnimationFrame(hoverRaf);
       hoverRaf = 0;
+      hoverInside = false;
       this.inputRoot.classList.remove("is-pointing");
       this.callbacks.onHover?.(null, 0, 0);
     };
@@ -1258,7 +1313,7 @@ export class MapViewer {
       cloudHighlightRgb: this.resolveCloudHighlightWithRain(grade),
       nightIntensity: grade.nightLights,
       vehicleBrightness: grade.vehicleBrightness,
-      simTimeSec: this.state.simTimeSec,
+      simTimeSec: this.state.fxTimeSec,
       showDepthMap: this.state.showDepthMap,
       xrayOcclusion: this.state.xrayOcclusion,
       showTileGrid: this.state.showTileGrid,
@@ -1295,6 +1350,26 @@ export class MapViewer {
 
   private handleClick(viewerPos: OpenSeadragon.Point): void {
     const pick = this.pickAt(viewerPos);
+    if (!pick) {
+      const vp = this.osd.viewport;
+      if (vp && this.osd.isOpen()) {
+        // Nothing moving here, and which building this is has not been loaded yet: look, then decide
+        const at = vp.viewerElementToImageCoordinates(viewerPos);
+        if (!this.bundle.surfaceIds.isReady(at.x, at.y)) {
+          const clickId = ++this.lastClickId;
+          void this.bundle.surfaceIds.ensure(at.x, at.y).then(() => {
+            if (this.isDestroyed || clickId !== this.lastClickId) return;
+            this.dispatchPick(this.pickBuildingAt(at.x, at.y));
+          });
+          return;
+        }
+      }
+    }
+    this.lastClickId++;
+    this.dispatchPick(pick);
+  }
+
+  private dispatchPick(pick: MapPick | null): void {
     if (!pick) {
       this.callbacks.onClearSelection();
       return;
@@ -1444,8 +1519,13 @@ export class MapViewer {
       }
     }
 
-    // 3. Pick static feature or city-wide building from lossless 24-bit surfaceId tile
-    const fid = pickFeatureIdAtImagePx(this.bundle, imgPt.x, imgPt.y);
+    return this.pickBuildingAt(imgPt.x, imgPt.y);
+  }
+
+  /** Static feature or city-wide building from the lossless 24-bit surfaceId tiles. */
+  private pickBuildingAt(imgX: number, imgY: number): MapPick | null {
+    const imgPt = { x: imgX, y: imgY };
+    const fid = this.bundle.surfaceIds.idAt(imgX, imgY);
     if (fid !== null) {
       const lm = resolveLandmarkForFeatureId(this.bundle, fid);
       if (lm) {

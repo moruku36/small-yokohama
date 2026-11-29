@@ -1,4 +1,6 @@
 import type { CameraManifest } from "@small-yokohama/core";
+import { fetchLiveJson } from "./liveFetch.js";
+import { fetchReleaseAsset, type ReleaseLocation } from "./releaseAsset.js";
 
 export type RailLineId =
   | "jr-keihin-tohoku"
@@ -131,17 +133,13 @@ function lerpBearing(a: number, b: number, t: number): number {
   return (((a + diff * t) % 360) + 360) % 360;
 }
 
-export async function loadRailBundle(baseReleaseUrl: string): Promise<{
+export async function loadRailBundle(location: ReleaseLocation): Promise<{
   railBundle: YokohamaRailBundle | null;
   streetlights: Float32Array | null;
 }> {
   const [railRes, lampRes] = await Promise.all([
-    fetch(`${baseReleaseUrl}/fixtures/yokohama-trains.json`, { cache: "no-store" }).catch(
-      () => null,
-    ),
-    fetch(`${baseReleaseUrl}/fixtures/streetlights.json`, { cache: "no-store" }).catch(
-      () => null,
-    ),
+    fetchReleaseAsset(location, "fixtures/yokohama-trains.json").catch(() => null),
+    fetchReleaseAsset(location, "fixtures/streetlights.json").catch(() => null),
   ]);
 
   let railBundle: YokohamaRailBundle | null = null;
@@ -169,13 +167,8 @@ export async function loadRailBundle(baseReleaseUrl: string): Promise<{
 }
 
 export async function fetchLiveTrainsApi(): Promise<LiveTrainApiPayload | null> {
-  try {
-    const res = await fetch("/api/trains", { cache: "no-store" });
-    if (!res.ok) return null;
-    return (await res.json()) as LiveTrainApiPayload;
-  } catch {
-    return null;
-  }
+  const json = await fetchLiveJson<LiveTrainApiPayload>("/api/trains");
+  return json && Array.isArray(json.trains) ? json : null;
 }
 
 export function sampleLineAtDist(

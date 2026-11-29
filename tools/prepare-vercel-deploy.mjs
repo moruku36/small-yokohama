@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   cpSync,
   existsSync,
@@ -41,6 +42,23 @@ function countFilesAndBytes(dir) {
   };
   walk(dir);
   return { files, bytes, exts };
+}
+
+/** One hash over every release file (path and content), so any change gives all files new URLs. */
+function hashDirectory(dir) {
+  const hash = createHash("sha256");
+  const walk = (cur, rel) => {
+    const entries = readdirSync(cur, { withFileTypes: true }).sort((a, b) =>
+      a.name < b.name ? -1 : a.name > b.name ? 1 : 0,
+    );
+    for (const entry of entries) {
+      const name = rel ? `${rel}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) walk(join(cur, entry.name), name);
+      else if (entry.isFile()) hash.update(name).update("\0").update(readFileSync(join(cur, entry.name)));
+    }
+  };
+  walk(dir, "");
+  return hash.digest("hex").slice(0, 16);
 }
 
 function convertDziPngDirToJpeg(jobs) {
@@ -152,14 +170,6 @@ function main() {
     cpSync(src, join(DEPLOY_DIR, staticFile));
   }
 
-  // Write releases/current.json pointing to full-yokohama-v1
-  const pointer = {
-    releaseId: RELEASE_ID,
-    manifestPath: `./${RELEASE_ID}/release.json`,
-    updatedAt: new Date().toISOString(),
-  };
-  writeFileSync(join(DST_RELEASES_DIR, "current.json"), JSON.stringify(pointer, null, 2));
-
   // Copy manifests, fixtures, and strictly lossless PNG data layers verbatim
   for (const name of ["release.json", "features.json", "landmarks.json", "qa-report.json"]) {
     cpSync(join(SRC_RELEASE_DIR, name), join(DST_RELEASE_DIR, name));
@@ -200,6 +210,16 @@ function main() {
     },
   ]);
 
+  // releases/current.json points to full-yokohama-v1 and carries the content hash the viewer
+  // appends to every release URL (the files' paths do not change between deploys)
+  const pointer = {
+    releaseId: RELEASE_ID,
+    manifestPath: `./${RELEASE_ID}/release.json`,
+    updatedAt: new Date().toISOString(),
+    assetVersion: hashDirectory(DST_RELEASE_DIR),
+  };
+  writeFileSync(join(DST_RELEASES_DIR, "current.json"), JSON.stringify(pointer, null, 2));
+
   const vercelJson = {
     $schema: "https://openapi.vercel.sh/vercel.json",
     framework: null,
@@ -213,13 +233,17 @@ function main() {
         headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
       },
       {
-        source:
-          "/releases/full-yokohama-v1/(illustrated_files|plain_files|depth|surface-id|road-elevation)/(.*)",
+        // Only content-hashed requests may be kept forever; the bare path can change next deploy
+        source: "/releases/full-yokohama-v1/(.*)",
+        has: [{ type: "query", key: "v" }],
         headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
       },
       {
-        source: "/releases/full-yokohama-v1/buildings.json",
-        headers: [{ key: "Cache-Control", value: "public, max-age=3600, stale-while-revalidate=86400" }],
+        source: "/(.*)",
+        headers: [
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+        ],
       },
       {
         source: "/releases/current.json",

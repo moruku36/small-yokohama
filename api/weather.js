@@ -2,8 +2,9 @@ const OPEN_METEO_URL =
   "https://api.open-meteo.com/v1/forecast?latitude=35.4437&longitude=139.6380&current=temperature_2m,weather_code,precipitation,rain,showers,wind_speed_10m,cloud_cover&timezone=Asia%2FTokyo";
 
 function classifyWmoWeather(code, precipMm, windKmh) {
+  const snowing = (code >= 71 && code <= 77) || code === 85 || code === 86;
   const raining =
-    precipMm >= 0.1 ||
+    (precipMm >= 0.1 && !snowing) ||
     (code >= 51 && code <= 67) ||
     (code >= 80 && code <= 82) ||
     (code >= 95 && code <= 99);
@@ -26,6 +27,10 @@ function classifyWmoWeather(code, precipMm, windKmh) {
             ? "heavy rain"
             : "raining",
     };
+  }
+
+  if (snowing) {
+    return { condition: "cloudy", rainIntensity: 0, labelJa: "雪の横浜港", labelEn: "snowing" };
   }
 
   if (code === 45 || code === 48) {
@@ -94,6 +99,8 @@ module.exports = async function handler(_req, res) {
       }),
     );
   } catch {
+    // Do not let the CDN serve an outage for five minutes after the source has recovered
+    res.setHeader("Cache-Control", "public, s-maxage=20");
     res.statusCode = 200;
     res.end(
       JSON.stringify({

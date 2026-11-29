@@ -9,18 +9,18 @@
     "viewer"
   ],
   "scripts": {
-    "fetch:osm": "npm.cmd --workspace @small-yokohama/pilot-builder run fetch:osm",
-    "fetch:aerial": "npm.cmd --workspace @small-yokohama/pilot-builder run fetch:aerial",
-    "render:tile": "npm.cmd --workspace @small-yokohama/pilot-builder run render:tile --",
-    "build:pilot": "npm.cmd --workspace @small-yokohama/pilot-builder run build:pilot",
-    "build:full": "npm.cmd --workspace @small-yokohama/pilot-builder run build:full",
+    "fetch:osm": "npm --workspace @small-yokohama/pilot-builder run fetch:osm",
+    "fetch:aerial": "npm --workspace @small-yokohama/pilot-builder run fetch:aerial",
+    "render:tile": "npm --workspace @small-yokohama/pilot-builder run render:tile --",
+    "build:pilot": "npm --workspace @small-yokohama/pilot-builder run build:pilot",
+    "build:full": "npm --workspace @small-yokohama/pilot-builder run build:full",
     "build:3d-layers": "node tools/build-yokohama-3d-layers.mjs",
     "build:vercel": "node tools/prepare-vercel-deploy.mjs",
-    "dev": "node tools/ensure-pilot.mjs && npm.cmd --workspace @small-yokohama/viewer run dev",
-    "build": "node tools/ensure-pilot.mjs && npm.cmd --workspace @small-yokohama/viewer run build",
-    "preview": "node tools/ensure-pilot.mjs && npm.cmd --workspace @small-yokohama/viewer run preview",
-    "typecheck": "npm.cmd --workspace @small-yokohama/core run typecheck && npm.cmd --workspace @small-yokohama/pilot-builder run typecheck && npm.cmd --workspace @small-yokohama/viewer run typecheck",
-    "test": "npx.cmd vitest run",
+    "dev": "node tools/ensure-pilot.mjs && npm --workspace @small-yokohama/viewer run dev",
+    "build": "node tools/ensure-pilot.mjs && npm --workspace @small-yokohama/viewer run build",
+    "preview": "node tools/ensure-pilot.mjs && npm --workspace @small-yokohama/viewer run preview",
+    "typecheck": "npm --workspace @small-yokohama/core run typecheck && npm --workspace @small-yokohama/pilot-builder run typecheck && npm --workspace @small-yokohama/viewer run typecheck",
+    "test": "vitest run",
     "test:startup": "playwright test"
   },
   "devDependencies": {
@@ -28,6 +28,6 @@
     "@types/node": "^22.15.0",
     "tsx": "^4.23.15",
     "typescript": "^5.9.3",
-    "vitest": "^3.2.4"
+    "vitest": "5.1.1"
   }
 }

@@ -61,7 +61,10 @@ export interface ViewerState {
   feedPreset: FeedPreset;
   liveEndpoint: string;
   playing: boolean;
+  /** Clock of everything that moves on the map; stops while motion is paused. */
   simTimeSec: number;
+  /** Clock of rain, mist and water; keeps running while motion is paused. */
+  fxTimeSec: number;
   sunHourJst: number | null;
   weatherMode: WeatherMode;
   showTrains: boolean;
@@ -111,6 +114,30 @@ const VALID_FEEDS = new Set<FeedPreset>([
 export function clampNumber(v: number, min: number, max: number): number {
   if (!Number.isFinite(v)) return min;
   return Math.min(max, Math.max(min, v));
+}
+
+const isLoopbackHost = (host: string): boolean =>
+  host === "localhost" || host === "127.0.0.1" || host === "[::1]";
+
+/**
+ * `?liveUrl=` points the viewer at another collector. A shared link must not be able to make the
+ * public site show a stranger's data, so only the same origin is accepted, plus a collector on
+ * the same machine while developing locally.
+ */
+export function resolveLiveEndpoint(raw: string | null, pageHref: string): string {
+  const fallback = "/api/buses";
+  if (!raw) return fallback;
+  try {
+    const page = new URL(pageHref);
+    const url = new URL(raw, page);
+    if (url.origin === page.origin) return url.href;
+    if (url.protocol === "http:" && isLoopbackHost(url.hostname) && isLoopbackHost(page.hostname)) {
+      return url.href;
+    }
+  } catch {
+    // malformed URL
+  }
+  return fallback;
 }
 
 export function createInitialViewerState(
@@ -196,9 +223,13 @@ export function createInitialViewerState(
     theme,
     variant,
     feedPreset,
-    liveEndpoint: params.get("liveUrl") ?? "/api/buses",
+    liveEndpoint: resolveLiveEndpoint(
+      params.get("liveUrl"),
+      typeof window === "undefined" ? "http://localhost/" : window.location.href,
+    ),
     playing: !prefersReducedMotion,
     simTimeSec: 0,
+    fxTimeSec: 0,
     sunHourJst,
     weatherMode,
     showTrains: params.get("trains") !== "0",

@@ -91,6 +91,8 @@ export interface ReleasePointer {
   releaseId: string;
   manifestPath: string;
   updatedAt: string;
+  /** Content hash of the deployed release files (absent in local builds). */
+  assetVersion?: string;
 }
 
 export interface ReleaseManifest {

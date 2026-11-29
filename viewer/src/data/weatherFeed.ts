@@ -52,8 +52,9 @@ function classifyFallbackWmo(
   precipMm: number,
   windKmh: number,
 ): Pick<LiveWeatherPayload, "condition" | "rainIntensity" | "labelJa" | "labelEn"> {
+  const snowing = (code >= 71 && code <= 77) || code === 85 || code === 86;
   const raining =
-    precipMm >= 0.1 ||
+    (precipMm >= 0.1 && !snowing) ||
     (code >= 51 && code <= 67) ||
     (code >= 80 && code <= 82) ||
     (code >= 95 && code <= 99);
@@ -68,8 +69,17 @@ function classifyFallbackWmo(
       condition: isThunder ? "storm" : "rain",
       rainIntensity,
       labelJa: isThunder ? "雷雨の横浜港" : heavy ? "本降りの横浜港" : "雨の横浜港",
-      labelEn: isThunder ? "thunderstorm" : breezy ? "raining, breezy" : "raining",
+      labelEn: isThunder
+        ? "thunderstorm"
+        : breezy
+          ? "raining, breezy"
+          : heavy
+            ? "heavy rain"
+            : "raining",
     };
+  }
+  if (snowing) {
+    return { condition: "cloudy", rainIntensity: 0, labelJa: "雪の横浜港", labelEn: "snowing" };
   }
   if (code === 45 || code === 48) {
     return { condition: "mist", rainIntensity: 0, labelJa: "霧の横浜港", labelEn: "misty harbor" };
@@ -92,7 +102,8 @@ function classifyFallbackWmo(
 
 export async function fetchYokohamaWeather(): Promise<LiveWeatherPayload | null> {
   const payload = await fetchWeatherJson<LiveWeatherPayload>("/api/weather");
-  if (payload && typeof payload.weatherCode === "number") return payload;
+  // ok: false means the server could not reach its weather source; its zeros are not a forecast
+  if (payload?.ok && typeof payload.weatherCode === "number") return payload;
 
   // Fall back to Open-Meteo directly (e.g. local Vite dev).
   const raw = await fetchWeatherJson<{

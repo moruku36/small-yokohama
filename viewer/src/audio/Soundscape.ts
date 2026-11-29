@@ -84,6 +84,7 @@ export class Soundscape {
     } catch {
       return false;
     }
+    this.disable();
     this.on = true;
     this.master!.gain.cancelScheduledValues(ctx.currentTime);
     this.master!.gain.setTargetAtTime(0.9, ctx.currentTime, 0.6);
