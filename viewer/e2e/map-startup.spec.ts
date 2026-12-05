@@ -244,3 +244,36 @@ test("keeps the buttons of a moving card in place while they are pressed", async
   });
   expect(result).toEqual({ idle: true, pressed: false, pressedAgain: false, released: true });
 });
+
+test("keeps home labels calm, reveals more on zoom-in, jumps on Search Enter, and restores modal focus", async ({ page }) => {
+  const firstTile = waitForTile(page);
+  await page.goto("/?lang=en&sun=12&intro=0");
+  await firstTile;
+  await expect(page.locator("#status")).toContainText("°C");
+
+  await expect.poll(() => page.locator(".map-label").count()).toBeGreaterThanOrEqual(2);
+  const homeLabels = await page.locator(".map-label").allTextContents();
+  expect(homeLabels.length).toBeLessThanOrEqual(7);
+  expect(homeLabels.filter((n) => /Hammerhead/i.test(n)).length).toBeLessThanOrEqual(1);
+  expect(homeLabels.filter((n) => /Red Brick/i.test(n)).length).toBeLessThanOrEqual(1);
+
+  await page.locator("#btn-zoom-in").click();
+  await page.waitForTimeout(350);
+  await page.locator("#btn-zoom-in").click();
+  await expect.poll(() => page.locator(".map-label.tier-2, .map-label.tier-3").count()).toBeGreaterThan(0);
+
+  await page.keyboard.press("/");
+  await expect(page.locator("#inp-search")).toBeFocused();
+  await page.locator("#inp-search").fill("Hammerhead");
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#card .card-title")).toContainText(/Hammerhead/i);
+  await page.locator("#card .card-close").click();
+
+  await page.locator("#btn-about").focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#about-modal")).toBeVisible();
+  await expect(page.locator("#btn-close-about")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#about-modal")).toBeHidden();
+  await expect(page.locator("#btn-about")).toBeFocused();
+});

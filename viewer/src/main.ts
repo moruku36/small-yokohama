@@ -122,7 +122,22 @@ async function bootstrap(): Promise<void> {
   // The opening: cloud covers the map while it loads, then the camera falls through it
   const bootParams = new URLSearchParams(window.location.search);
   const bootLang = bootParams.get("lang") === "ja" ? "ja" : "en";
-  statusEl.innerHTML = `<span class="g loading">${getDict(bootLang).loadingCity}</span>`;
+  const renderLoadingStatus = (el: HTMLElement, text: string) => {
+    const existing = el.firstElementChild;
+    if (
+      el.childElementCount === 1 &&
+      existing instanceof HTMLSpanElement &&
+      existing.className === "g loading"
+    ) {
+      if (existing.textContent !== text) existing.textContent = text;
+      return;
+    }
+    const span = document.createElement("span");
+    span.className = "g loading";
+    span.textContent = text;
+    el.replaceChildren(span);
+  };
+  renderLoadingStatus(statusEl, getDict(bootLang).loadingCity);
   let cloudIntro: CloudIntro | null = null;
   const reducedAtBoot = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
   if (bootParams.get("intro") !== "0" && !reducedAtBoot) {
@@ -383,9 +398,17 @@ async function bootstrap(): Promise<void> {
     if (car) selectRideAlong(car, true);
   };
 
-  // Labels and badges ask for these several times a frame, and each reading forces a layout:
-  // measure when first asked, and again after the next animation tick or UI change
+  // Labels and badges ask for these several times a frame: cache until chrome geometry changes
   let obstacleRects: UiRect[] | null = null;
+  let chromeResizeObserver: ResizeObserver | null = null;
+  if (typeof ResizeObserver !== "undefined") {
+    chromeResizeObserver = new ResizeObserver(() => {
+      obstacleRects = null;
+    });
+    for (const el of [barEl, statusEl, sqEl, minimapEl]) {
+      if (el) chromeResizeObserver.observe(el);
+    }
+  }
   const measureUiObstacles = (): UiRect[] => {
     if (obstacleRects) return obstacleRects;
     const pad = 6;
@@ -484,16 +507,20 @@ async function bootstrap(): Promise<void> {
 
   const updateStatus = (weatherStatusText = resolveCurrentWeather().statusText) => {
     const d = getDict(state.lang);
+    const prevHidden = statusEl.hidden;
+    const prevHtml = statusEl.innerHTML;
     statusEl.hidden = mapLoadState === "failed";
     if (mapLoadState === "failed") {
       if (statusEl.textContent) statusEl.textContent = "";
       if (mapErrorTextEl.textContent !== d.mapLoadError) mapErrorTextEl.textContent = d.mapLoadError;
       if (retryMapButton.textContent !== d.retryMap) retryMapButton.textContent = d.retryMap;
     } else if (mapLoadState === "loading") {
-      const html = `<span class="g loading">${d.loadingCity}</span>`;
-      if (statusEl.innerHTML !== html) statusEl.innerHTML = html;
+      renderLoadingStatus(statusEl, d.loadingCity);
     } else {
       renderStatus(statusEl, state, resolvedFeed, resolvedTrains, weatherStatusText, resolvedPlanes);
+    }
+    if (statusEl.hidden !== prevHidden || statusEl.innerHTML !== prevHtml) {
+      obstacleRects = null;
     }
     mapErrorEl.hidden = mapLoadState !== "failed";
   };
@@ -514,7 +541,8 @@ async function bootstrap(): Promise<void> {
     syncDocumentPrefs();
     renderBar(barEl, state, handlers, mapViewer.hasWebGLOverlay);
     refreshDrop();
-    const drift = mapViewer ? mapViewer.measureMaxMarkerDriftCssPx() : 0;
+    const drift =
+      state.selected?.kind === "vehicle" && mapViewer ? mapViewer.measureMaxMarkerDriftCssPx() : 0;
     renderCard(
       cardEl,
       state,
@@ -580,7 +608,12 @@ async function bootstrap(): Promise<void> {
     if (!toastEl) return;
     window.clearTimeout(toastTimer);
     window.clearTimeout(toastHideTimer);
-    toastEl.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>${label}</span>`;
+    let msgEl = toastEl.querySelector<HTMLSpanElement>("span.toast-msg");
+    if (!msgEl) {
+      toastEl.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span class="toast-msg"></span>`;
+      msgEl = toastEl.querySelector<HTMLSpanElement>("span.toast-msg")!;
+    }
+    msgEl.textContent = label;
     toastEl.hidden = false;
 
     const b = anchorEl?.getBoundingClientRect();
@@ -679,16 +712,43 @@ async function bootstrap(): Promise<void> {
     });
   };
 
+  let lastFocusedBeforeModal: HTMLElement | null = null;
+  let lastFocusedId: string | null = null;
+  const captureFocusBeforeModal = () => {
+    if (!lastFocusedBeforeModal && document.activeElement instanceof HTMLElement) {
+      lastFocusedBeforeModal = document.activeElement;
+      lastFocusedId = document.activeElement.id || null;
+    }
+  };
+  const focusModalClose = (selector: string, root: HTMLElement | null) => {
+    window.requestAnimationFrame(() => {
+      root?.querySelector<HTMLElement>(selector)?.focus();
+    });
+  };
+  const restoreFocusAfterModal = () => {
+    const prev = lastFocusedBeforeModal;
+    const prevId = lastFocusedId;
+    lastFocusedBeforeModal = null;
+    lastFocusedId = null;
+    const target =
+      (prev && prev.isConnected ? prev : null) ??
+      (prevId ? document.getElementById(prevId) : null);
+    target?.focus();
+  };
+
   let activeStreetView: StreetViewModalState | null = null;
   const closeStreetView = () => {
     if (!activeStreetView) return;
     activeStreetView = null;
     renderStreetViewModal(streetViewModalEl, null, state.lang, closeStreetView);
+    restoreFocusAfterModal();
   };
   const openStreetView = (modal: StreetViewModalState) => {
     stopTv(false);
+    captureFocusBeforeModal();
     activeStreetView = modal;
     renderStreetViewModal(streetViewModalEl, activeStreetView, state.lang, closeStreetView);
+    focusModalClose("#btn-close-sv", streetViewModalEl);
   };
 
   const handlers: UiHandlers = {
@@ -746,12 +806,18 @@ async function bootstrap(): Promise<void> {
       return true;
     },
     onToggleAbout: (open: boolean) => {
-      state.aboutOpen = open;
       if (open) {
+        captureFocusBeforeModal();
         stopTv(false);
         state.activeTab = null;
       }
+      state.aboutOpen = open;
       refreshUi();
+      if (open) {
+        focusModalClose("#btn-close-about", aboutModalEl);
+      } else {
+        restoreFocusAfterModal();
+      }
     },
     onToggleLang: () => {
       state.lang = state.lang === "ja" ? "en" : "ja";
@@ -1089,8 +1155,7 @@ async function bootstrap(): Promise<void> {
       if (activeStreetView) {
         closeStreetView();
       } else if (state.aboutOpen) {
-        state.aboutOpen = false;
-        refreshUi();
+        handlers.onToggleAbout(false);
       } else if (state.activeTab) {
         state.activeTab = null;
         refreshUi();
@@ -1260,7 +1325,6 @@ async function bootstrap(): Promise<void> {
     }
     const dtSec = Math.min(0.2, Math.max(0, (now - lastTs) / 1000));
     lastTs = now;
-    obstacleRects = null;
 
     if (state.following) {
       const target = followTarget();
@@ -1331,7 +1395,8 @@ async function bootstrap(): Promise<void> {
           now - lastStationBoardRefreshTs >= 1000 && isStationSelection(state.selected);
         if (state.playing && !cardPressed && (movingSel || stationRefreshDue)) {
           if (stationRefreshDue) lastStationBoardRefreshTs = now;
-          const drift = mapViewer.measureMaxMarkerDriftCssPx();
+          const drift =
+            state.selected?.kind === "vehicle" ? mapViewer.measureMaxMarkerDriftCssPx() : 0;
           renderCard(
             cardEl,
             state,
@@ -1391,6 +1456,8 @@ async function bootstrap(): Promise<void> {
   const teardown = () => {
     for (const id of teardownTimers) window.clearInterval(id);
     teardownTimers.length = 0;
+    chromeResizeObserver?.disconnect();
+    chromeResizeObserver = null;
     if (rafId !== 0) {
       window.cancelAnimationFrame(rafId);
       rafId = 0;

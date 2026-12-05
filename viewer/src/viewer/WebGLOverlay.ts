@@ -1068,6 +1068,7 @@ export class WebGLOverlay {
   private lampCount = 0;
   private readonly carLightVao: WebGLVertexArrayObject;
   private readonly carLightInstanceBuf: WebGLBuffer;
+  private carLightScratch = new Float32Array(1024);
   private readonly rainVao: WebGLVertexArrayObject;
   private readonly busMeshes: {
     articulated: { vao: WebGLVertexArrayObject; count: number };
@@ -1603,7 +1604,13 @@ export class WebGLOverlay {
 
     if (hasAmbientCars && (beamHeadIntensity > 0.03 || opts.nightIntensity > 0.08 || opts.ambientCars.some((x) => x.braking))) {
       const c = this.camera;
-      const lightFloats: number[] = [];
+      const neededFloats = opts.ambientCars.length * 16;
+      if (this.carLightScratch.length < neededFloats) {
+        this.carLightScratch = new Float32Array(Math.max(neededFloats, this.carLightScratch.length * 2));
+      }
+      const buf = this.carLightScratch;
+      let writeIdx = 0;
+
       for (const ac of opts.ambientCars) {
         const originLocal = wgs84ToLocal(c, ac.lon, ac.lat, ac.elevM + 0.35);
         const rad = (ac.bearingDeg * Math.PI) / 180;
@@ -1621,34 +1628,30 @@ export class WebGLOverlay {
         const dirY = dy / pxPerM;
 
         if (beamHeadIntensity > 0.03) {
-          lightFloats.push(
-            p0.px + dirX * (2.15 * pxPerM),
-            p0.py + dirY * (2.15 * pxPerM),
-            p0.depthM,
-            beamHeadIntensity,
-            dirX,
-            dirY,
-            pxPerM,
-            0,
-          );
+          buf[writeIdx++] = p0.px + dirX * (2.15 * pxPerM);
+          buf[writeIdx++] = p0.py + dirY * (2.15 * pxPerM);
+          buf[writeIdx++] = p0.depthM;
+          buf[writeIdx++] = beamHeadIntensity;
+          buf[writeIdx++] = dirX;
+          buf[writeIdx++] = dirY;
+          buf[writeIdx++] = pxPerM;
+          buf[writeIdx++] = 0;
         }
         const tailIntensity =
           opts.carAlpha * Math.max(opts.nightIntensity * 0.68, ac.braking ? 0.80 : 0);
         if (tailIntensity > 0.03) {
-          lightFloats.push(
-            p0.px - dirX * (2.20 * pxPerM),
-            p0.py - dirY * (2.20 * pxPerM),
-            p0.depthM,
-            tailIntensity,
-            dirX,
-            dirY,
-            pxPerM,
-            1,
-          );
+          buf[writeIdx++] = p0.px - dirX * (2.20 * pxPerM);
+          buf[writeIdx++] = p0.py - dirY * (2.20 * pxPerM);
+          buf[writeIdx++] = p0.depthM;
+          buf[writeIdx++] = tailIntensity;
+          buf[writeIdx++] = dirX;
+          buf[writeIdx++] = dirY;
+          buf[writeIdx++] = pxPerM;
+          buf[writeIdx++] = 1;
         }
       }
 
-      if (lightFloats.length >= 8) {
+      if (writeIdx >= 8) {
         gl.useProgram(this.carLightProg);
         this.bindCommonDepthUniforms(this.carLightProg);
         gl.uniform2f(
@@ -1663,8 +1666,8 @@ export class WebGLOverlay {
         );
         gl.bindVertexArray(this.carLightVao);
         gl.bindBuffer(gl.ARRAY_BUFFER, this.carLightInstanceBuf);
-        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(lightFloats), gl.DYNAMIC_DRAW);
-        gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, lightFloats.length / 8);
+        gl.bufferData(gl.ARRAY_BUFFER, buf.subarray(0, writeIdx), gl.DYNAMIC_DRAW);
+        gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, writeIdx / 8);
       }
     }
 

@@ -129,7 +129,10 @@ export class MapViewer {
   private skyAnimRaf = 0;
   private skyAnimLastTs = 0;
   private lastFilterStr = "";
+  private lastBgCss = "";
   private lastScrimKey = "";
+  private cachedOsdWidth = 0;
+  private cachedOsdHeight = 0;
   private isDestroyed = false;
 
   constructor(
@@ -207,6 +210,7 @@ export class MapViewer {
     });
 
     this.osd.addHandler("open", () => {
+      this.refreshOsdDimensions();
       this.updateViewportMinZoom(false);
       this.applyCameraView(this.pendingCameraView ?? this.state.cameraView, true);
       this.osd.viewport?.applyConstraints(true);
@@ -231,14 +235,23 @@ export class MapViewer {
     };
     this.osd.addHandler("update-viewport", syncHandler);
     this.osd.addHandler("resize", () => {
+      this.refreshOsdDimensions();
       this.updateViewportMinZoom(true);
       syncHandler();
     });
 
-    this.resizeObserver = new ResizeObserver(() => {
+    this.resizeObserver = new ResizeObserver((entries) => {
+      const rect = entries[0]?.contentRect;
+      if (rect && rect.width > 0 && rect.height > 0) {
+        this.cachedOsdWidth = rect.width;
+        this.cachedOsdHeight = rect.height;
+      } else {
+        this.refreshOsdDimensions();
+      }
       this.updateViewportMinZoom(true);
       this.renderOverlayFrame(false);
     });
+    this.refreshOsdDimensions();
     this.resizeObserver.observe(osdElement);
 
     this.cleanupInput = this.installDirectInputController();
@@ -358,8 +371,11 @@ export class MapViewer {
 
     const bgRgb = this.resolveCloudBaseWithRain(grade);
     const bgCss = `rgb(${Math.round(bgRgb[0] * 255)}, ${Math.round(bgRgb[1] * 255)}, ${Math.round(bgRgb[2] * 255)})`;
-    this.inputRoot.style.background = bgCss;
-    document.documentElement.style.setProperty("--bg", bgCss);
+    if (this.lastBgCss !== bgCss) {
+      this.lastBgCss = bgCss;
+      this.inputRoot.style.background = bgCss;
+      document.documentElement.style.setProperty("--bg", bgCss);
+    }
 
     if (this.skyTintEl) {
       const [sr, sg, sb, sa] = grade.scrimRgba;
@@ -1044,13 +1060,24 @@ export class MapViewer {
     };
   }
 
+  private refreshOsdDimensions(): void {
+    const w = this.osdElement.clientWidth;
+    const h = this.osdElement.clientHeight;
+    if (w > 0 && h > 0) {
+      this.cachedOsdWidth = w;
+      this.cachedOsdHeight = h;
+    }
+  }
+
   private updateViewportMinZoom(applyBounds = true): void {
     const vp = this.osd.viewport;
     if (!vp) return;
-    const rect = this.osdElement.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) return;
-    const minZoom = computeFullMapMinZoom(this.camera, rect.width, rect.height);
-    const maxZoom = computeFullMapMaxZoom(this.camera, rect.width, rect.height);
+    if (this.cachedOsdWidth <= 0 || this.cachedOsdHeight <= 0) {
+      this.refreshOsdDimensions();
+    }
+    if (this.cachedOsdWidth <= 0 || this.cachedOsdHeight <= 0) return;
+    const minZoom = computeFullMapMinZoom(this.camera, this.cachedOsdWidth, this.cachedOsdHeight);
+    const maxZoom = computeFullMapMaxZoom(this.camera, this.cachedOsdWidth, this.cachedOsdHeight);
     (vp as unknown as { minZoomLevel: number }).minZoomLevel = minZoom;
     (vp as unknown as { maxZoomLevel: number }).maxZoomLevel = maxZoom;
     if (applyBounds) {
@@ -1197,18 +1224,22 @@ export class MapViewer {
     cssHeight: number;
   } | null {
     if (!this.osd.viewport || !this.osd.isOpen()) return null;
-    const rect = this.osdElement.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) return null;
+    if (this.cachedOsdWidth <= 0 || this.cachedOsdHeight <= 0) {
+      this.refreshOsdDimensions();
+    }
+    const cssWidth = this.cachedOsdWidth;
+    const cssHeight = this.cachedOsdHeight;
+    if (cssWidth <= 0 || cssHeight <= 0) return null;
 
     const tl = this.osd.viewport.viewerElementToImageCoordinates(new OpenSeadragon.Point(0, 0));
     const br = this.osd.viewport.viewerElementToImageCoordinates(
-      new OpenSeadragon.Point(rect.width, rect.height),
+      new OpenSeadragon.Point(cssWidth, cssHeight),
     );
     return {
       topLeft: { x: tl.x, y: tl.y },
       bottomRight: { x: br.x, y: br.y },
-      cssWidth: rect.width,
-      cssHeight: rect.height,
+      cssWidth,
+      cssHeight,
     };
   }
 

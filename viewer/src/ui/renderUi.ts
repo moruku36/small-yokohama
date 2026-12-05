@@ -6,7 +6,9 @@ import {
 import type { ResolvedAirCabinGondola } from "../data/airCabinFeed.js";
 import { resolveCosmoClockState } from "../data/cosmoClock.js";
 import {
+  isTrustedStreetViewEmbedUrl,
   resolveSelectedGoogleMapsLinks,
+  sanitizeExternalHttpUrl,
   type GoogleMapsTarget,
 } from "../data/googleMapsLinks.js";
 import type { ResolvedPlane } from "../data/planeFeed.js";
@@ -483,6 +485,15 @@ export function renderDrop(
     }
     input?.addEventListener("input", () => {
       handlers.onSearchQuery(input.value);
+    });
+    input?.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.isComposing) {
+        const firstBtn = resultsEl?.querySelector<HTMLButtonElement>("button");
+        if (firstBtn) {
+          e.preventDefault();
+          firstBtn.click();
+        }
+      }
     });
     input?.focus();
     const len = input?.value.length ?? 0;
@@ -1148,6 +1159,8 @@ export function renderStreetViewModal(
   modalEl.dataset.renderedKey = key;
 
   const d = getDict(lang);
+  const trustedEmbedUrl = isTrustedStreetViewEmbedUrl(sv.embedUrl) ? sv.embedUrl.trim() : null;
+  const safeExternalUrl = sanitizeExternalHttpUrl(sv.externalUrl) ?? "https://www.google.com/maps";
   modalEl.innerHTML = `
     <div class="modal-card sv-modal-card" role="dialog" aria-modal="true" aria-label="${escapeHtml(d.streetViewModalTitle)}: ${escapeHtml(sv.title)}">
       <div class="card-head" style="position:relative;">
@@ -1159,10 +1172,14 @@ export function renderStreetViewModal(
         <button type="button" class="card-close" id="btn-close-sv" aria-label="${escapeHtml(d.closeLabel)}">×</button>
       </div>
       <div class="sv-frame-wrap">
-        <iframe class="sv-iframe" src="${escapeHtml(sv.embedUrl)}" loading="lazy" allowfullscreen referrerpolicy="no-referrer-when-downgrade" title="${escapeHtml(d.streetViewModalTitle)}: ${escapeHtml(sv.title)}"></iframe>
+        ${
+          trustedEmbedUrl
+            ? `<iframe class="sv-iframe" src="${escapeHtml(trustedEmbedUrl)}" sandbox="allow-scripts allow-same-origin allow-popups" loading="lazy" allowfullscreen referrerpolicy="no-referrer-when-downgrade" title="${escapeHtml(d.streetViewModalTitle)}: ${escapeHtml(sv.title)}"></iframe>`
+            : `<p class="layers-notice" style="padding:16px;color:#fff;">${escapeHtml(d.streetViewExternal)}</p>`
+        }
       </div>
       <div class="sv-foot">
-        <a class="gmaps-btn" href="${escapeHtml(sv.externalUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(d.streetViewExternal)}</a>
+        <a class="gmaps-btn" href="${escapeHtml(safeExternalUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(d.streetViewExternal)}</a>
       </div>
     </div>
   `;
