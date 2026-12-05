@@ -35,8 +35,8 @@
       <div id="osd-container" class="osd-container"></div>
       <div id="sky-tint" class="sky-tint" aria-hidden="true"></div>
       <canvas id="webgl-overlay" class="webgl-overlay" aria-hidden="true"></canvas>
-      <div id="transit-layer" class="transit-layer" aria-hidden="true"></div>
-      <div id="label-layer" class="label-layer" aria-hidden="true"></div>
+      <div id="transit-layer" class="transit-layer" role="group" aria-label="Live transit markers" translate="no"></div>
+      <div id="label-layer" class="label-layer" role="group" aria-label="Place labels"></div>
     </main>
 
     <div id="veil" class="veil" aria-hidden="true"></div>
@@ -44,12 +44,12 @@
       <p id="map-error-text" role="alert"></p>
       <button id="retry-map" type="button"></button>
     </div>
-    <header id="bar" class="bar"></header>
+    <header id="bar" class="bar" translate="no"></header>
     <div id="drop" class="drop" hidden></div>
     <div id="toast" class="toast gone" role="status" aria-live="polite" hidden></div>
     <div id="card" class="card" hidden></div>
     <div id="status" class="status" aria-live="polite"></div>
-    <div id="sq" class="sq"></div>
+    <div id="sq" class="sq" translate="no"></div>
     <div id="minimap" class="minimap" hidden></div>
     <div id="credit" class="credit"></div>
     <div id="about-modal" class="modal-backdrop" hidden></div>

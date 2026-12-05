@@ -467,9 +467,21 @@ button {
 }
 
 /* Small SF style paper tag with vertical stem */
+@keyframes labelFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 .map-label {
   position: absolute;
-  transform: translate(-50%, calc(-100% - 8px));
+  left: 0;
+  top: 0;
+  transform: translate3d(var(--lx, 0px), var(--ly, 0px), 0) translate(-50%, calc(-100% - 8px));
+  will-change: transform;
   pointer-events: auto;
   touch-action: none;
   -webkit-tap-highlight-color: transparent;
@@ -480,10 +492,11 @@ button {
   border: 1px solid rgba(0, 0, 0, 0.07);
   box-shadow: 0 6px 16px -8px rgba(60, 40, 20, 0.55);
   font-family: var(--u-serif);
-  font-size: 14.5px;
+  font-size: 13.5px;
   font-weight: 500;
   line-height: 1.1;
   white-space: nowrap;
+  animation: labelFadeIn 0.16s ease-out;
   transition: transform 0.14s ease, color 0.14s ease, border-color 0.14s ease;
 }
 
@@ -550,16 +563,46 @@ html[data-theme="dark"] .map-label.station::before {
   font-weight: 600;
 }
 
+.map-label.tier-2 {
+  font-size: 13.5px;
+  font-weight: 500;
+}
+
+.map-label.tier-3 {
+  font-size: 12.5px;
+  font-weight: 500;
+  opacity: 0.94;
+}
+
 .map-label:hover {
   color: var(--u-coral);
   border-color: var(--u-coral);
-  transform: translate(-50%, calc(-100% - 8px)) scale(1.04);
+  transform: translate3d(var(--lx, 0px), var(--ly, 0px), 0) translate(-50%, calc(-100% - 8px)) scale(1.04);
+}
+
+.map-label:focus-visible,
+.bus-pill:focus-visible,
+.boat-pill:focus-visible,
+.train-pill:focus-visible,
+.plane-pill:focus-visible,
+.cabin-pill:focus-visible,
+.card-close:focus-visible,
+.gmaps-btn:focus-visible,
+.gmaps-dir-pill:focus-visible,
+.sky-pill:focus-visible,
+.places-group li button:focus-visible,
+.results button:focus-visible {
+  outline: 2px solid var(--u-coral);
+  outline-offset: 2px;
 }
 
 /* Selected landmark / search pin (Small SF pulsing coral square + stem) */
 .search-pin {
   position: absolute;
-  transform: translate(-50%, calc(-100% - 12px));
+  left: 0;
+  top: 0;
+  transform: translate3d(var(--lx, 0px), var(--ly, 0px), 0) translate(-50%, calc(-100% - 12px));
+  will-change: transform;
   pointer-events: none;
   padding: 5px 10px 6px 21px;
   border-radius: 6px;
@@ -703,10 +746,14 @@ html[data-theme="dark"] .map-label.station::before {
 }
 
 .find {
+  position: sticky;
+  top: -14px;
+  z-index: 2;
+  background: var(--u-paper);
   display: flex;
   align-items: center;
   gap: 10px;
-  padding-bottom: 7px;
+  padding: 2px 0 7px;
   border-bottom: 1px solid var(--u-line);
   color: var(--u-mute);
 }
@@ -1640,6 +1687,22 @@ html[data-theme="dark"] .gmaps-btn.primary:hover {
   font-size: 12px;
 }
 
+@media (max-width: 960px) and (min-width: 701px) {
+  .bar {
+    gap: 11px;
+    padding: 0 12px;
+    max-width: calc(100vw - 82px);
+    font-size: 15px;
+  }
+  .bar .title {
+    font-size: 17.5px;
+    padding-right: 11px;
+  }
+  .bar .tools {
+    gap: 10px;
+  }
+}
+
 @media (max-width: 700px) {
   .bar {
     left: max(10px, env(safe-area-inset-left));
@@ -1725,6 +1788,9 @@ html[data-theme="dark"] .gmaps-btn.primary:hover {
   }
   .toast {
     transition: opacity 0.15s;
+  }
+  .map-label {
+    animation: none;
   }
   .status-live-sq {
     animation: none;

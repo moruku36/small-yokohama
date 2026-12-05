@@ -41,13 +41,13 @@ function getShortBoatName(pc: AnimatedPortCall, lang: ViewerState["lang"]): stri
 
 /** Trains and planes get a new id for every run: drop the buttons of those that are gone for good. */
 function pruneGone<T>(
-  buttons: Map<string, HTMLButtonElement>,
+  buttons: Map<string, { btn: HTMLButtonElement }>,
   latest: Map<string, T>,
   liveIds: ReadonlySet<string>,
 ): void {
-  for (const [id, btn] of buttons) {
+  for (const [id, entry] of buttons) {
     if (!liveIds.has(id)) {
-      btn.remove();
+      entry.btn.remove();
       buttons.delete(id);
     }
   }
@@ -56,14 +56,78 @@ function pruneGone<T>(
   }
 }
 
+interface PooledPill {
+  btn: HTMLButtonElement;
+  lastTitle: string;
+  lastActive: boolean;
+  lastTransform: string;
+  lastHidden: boolean;
+}
+
+interface BusEntry extends PooledPill {}
+
+interface BoatEntry extends PooledPill {
+  nameEl: HTMLSpanElement;
+  lastName: string;
+}
+
+interface TrainEntry extends PooledPill {
+  codeEl: HTMLSpanElement;
+  lastCode: string;
+}
+
+interface PlaneEntry extends PooledPill {
+  csEl: HTMLSpanElement;
+  altEl: HTMLSpanElement;
+  lastCs: string;
+  lastAlt: string;
+}
+
+interface CabinEntry extends PooledPill {
+  lblEl: HTMLSpanElement;
+  lastLbl: string;
+}
+
+function updatePillMeta(
+  entry: PooledPill,
+  title: string,
+  active: boolean,
+  transform: string,
+): void {
+  if (entry.lastTitle !== title) {
+    entry.lastTitle = title;
+    entry.btn.title = title;
+    entry.btn.setAttribute("aria-label", title);
+  }
+  if (entry.lastActive !== active) {
+    entry.lastActive = active;
+    entry.btn.classList.toggle("active", active);
+  }
+  if (entry.lastHidden) {
+    entry.lastHidden = false;
+    entry.btn.hidden = false;
+  }
+  if (entry.lastTransform !== transform) {
+    entry.lastTransform = transform;
+    entry.btn.style.transform = transform;
+  }
+}
+
+function hidePill(entry: PooledPill): void {
+  if (!entry.lastHidden) {
+    entry.lastHidden = true;
+    entry.btn.hidden = true;
+  }
+}
+
 export class TransitBadgeLayer {
   private lastPruneMs = 0;
 
-  private readonly busButtons = new Map<string, HTMLButtonElement>();
-  private readonly boatButtons = new Map<string, HTMLButtonElement>();
-  private readonly trainButtons = new Map<string, HTMLButtonElement>();
-  private readonly planeButtons = new Map<string, HTMLButtonElement>();
-  private cabinButton: HTMLButtonElement | null = null;
+  private readonly busButtons = new Map<string, BusEntry>();
+  private readonly boatButtons = new Map<string, BoatEntry>();
+  private readonly trainButtons = new Map<string, TrainEntry>();
+  private readonly planeButtons = new Map<string, PlaneEntry>();
+  private cabinEntry: CabinEntry | null = null;
   private currentBusHandler: ((rv: ResolvedVehicle) => void) | null = null;
   private currentBoatHandler: ((pc: AnimatedPortCall) => void) | null = null;
   private currentTrainHandler: ((tr: ResolvedTrain) => void) | null = null;
@@ -103,11 +167,11 @@ export class TransitBadgeLayer {
       }
     }
     if (!bounds) {
-      for (const btn of this.busButtons.values()) btn.hidden = true;
-      for (const btn of this.boatButtons.values()) btn.hidden = true;
-      for (const btn of this.trainButtons.values()) btn.hidden = true;
-      for (const btn of this.planeButtons.values()) btn.hidden = true;
-      if (this.cabinButton) this.cabinButton.hidden = true;
+      for (const entry of this.busButtons.values()) hidePill(entry);
+      for (const entry of this.boatButtons.values()) hidePill(entry);
+      for (const entry of this.trainButtons.values()) hidePill(entry);
+      for (const entry of this.planeButtons.values()) hidePill(entry);
+      if (this.cabinEntry) hidePill(this.cabinEntry);
       return;
     }
 
@@ -215,9 +279,9 @@ export class TransitBadgeLayer {
         placedBusCoords.push({ x: cssX, y: cssY });
         activeBusIds.add(v.entityId);
 
-        let btn = this.busButtons.get(v.entityId);
-        if (!btn) {
-          btn = document.createElement("button");
+        let entry = this.busButtons.get(v.entityId);
+        if (!entry) {
+          const btn = document.createElement("button");
           btn.type = "button";
           btn.className = `bus-pill ${meta.cls}`;
           btn.textContent = meta.code;
@@ -227,24 +291,18 @@ export class TransitBadgeLayer {
             const cur = this.latestVehicles.get(v.entityId);
             if (cur) this.currentBusHandler?.(cur);
           });
-          this.busButtons.set(v.entityId, btn);
+          entry = { btn, lastTitle: "", lastActive: false, lastTransform: "", lastHidden: false };
+          this.busButtons.set(v.entityId, entry);
           container.appendChild(btn);
         }
         const routeTitle = state.lang === "en" ? v.routeLabelEn : v.routeLabelJa;
-        if (btn.title !== routeTitle) {
-          btn.title = routeTitle;
-          btn.setAttribute("aria-label", routeTitle);
-        }
-        btn.classList.toggle("active", isSel);
-        btn.hidden = false;
-        btn.style.transform = `translate3d(${cssX.toFixed(1)}px, ${(cssY - 6).toFixed(1)}px, 0) translate(-50%, -100%)`;
+        const transform = `translate3d(${cssX.toFixed(1)}px, ${(cssY - 6).toFixed(1)}px, 0) translate(-50%, -100%)`;
+        updatePillMeta(entry, routeTitle, isSel, transform);
       }
     }
 
-    for (const [id, btn] of this.busButtons) {
-      if (!activeBusIds.has(id)) {
-        btn.hidden = true;
-      }
+    for (const [id, entry] of this.busButtons) {
+      if (!activeBusIds.has(id)) hidePill(entry);
     }
 
     // 2. Harbor Ship / Boat Pills
@@ -286,41 +344,44 @@ export class TransitBadgeLayer {
         placedBoatCoords.push({ x: cssX, y: cssY });
         activeBoatIds.add(pc.id);
 
-        let btn = this.boatButtons.get(pc.id);
-        if (!btn) {
-          btn = document.createElement("button");
+        let entry = this.boatButtons.get(pc.id);
+        if (!entry) {
+          const btn = document.createElement("button");
           btn.type = "button";
           btn.className = `boat-pill vk-${kind}`;
           btn.innerHTML = `${SHIP_ICON_SVG}<span class="bp-name"></span>`;
+          const nameEl = btn.querySelector("span.bp-name") as HTMLSpanElement;
           btn.dataset.boatId = pc.id;
           btn.addEventListener("click", (e) => {
             e.stopPropagation();
             const cur = this.latestBoats.get(pc.id);
             if (cur) this.currentBoatHandler?.(cur);
           });
-          this.boatButtons.set(pc.id, btn);
+          entry = {
+            btn,
+            nameEl,
+            lastName: "",
+            lastTitle: "",
+            lastActive: false,
+            lastTransform: "",
+            lastHidden: false,
+          };
+          this.boatButtons.set(pc.id, entry);
           container.appendChild(btn);
         }
 
-        const nameSpan = btn.querySelector("span.bp-name");
-        if (nameSpan && nameSpan.textContent !== shortName) {
-          nameSpan.textContent = shortName;
+        if (entry.lastName !== shortName) {
+          entry.lastName = shortName;
+          entry.nameEl.textContent = shortName;
         }
         const berthTitle = `${shortName} — ${state.lang === "en" ? pc.berthEn : pc.berthJa}`;
-        if (btn.title !== berthTitle) {
-          btn.title = berthTitle;
-          btn.setAttribute("aria-label", berthTitle);
-        }
-        btn.classList.toggle("active", isSel);
-        btn.hidden = false;
-        btn.style.transform = `translate3d(${cssX.toFixed(1)}px, ${(cssY - 8).toFixed(1)}px, 0) translate(-50%, -100%)`;
+        const transform = `translate3d(${cssX.toFixed(1)}px, ${(cssY - 8).toFixed(1)}px, 0) translate(-50%, -100%)`;
+        updatePillMeta(entry, berthTitle, isSel, transform);
       }
     }
 
-    for (const [id, btn] of this.boatButtons) {
-      if (!activeBoatIds.has(id)) {
-        btn.hidden = true;
-      }
+    for (const [id, entry] of this.boatButtons) {
+      if (!activeBoatIds.has(id)) hidePill(entry);
     }
 
     // 3. Railway Train Pills (JK, JT, JO, KK, SO)
@@ -356,37 +417,44 @@ export class TransitBadgeLayer {
         placedTrainCoords.push({ x: cssX, y: cssY });
         activeTrainIds.add(tr.id);
 
-        let btn = this.trainButtons.get(tr.id);
-        if (!btn) {
-          btn = document.createElement("button");
+        let entry = this.trainButtons.get(tr.id);
+        if (!entry) {
+          const btn = document.createElement("button");
           btn.type = "button";
           btn.className = `train-pill rl-${tr.code.toLowerCase()}`;
-          btn.innerHTML = `${TRAIN_ICON_SVG}<span>${tr.code}</span>`;
+          btn.innerHTML = `${TRAIN_ICON_SVG}<span class="tp-code"></span>`;
+          const codeEl = btn.querySelector("span.tp-code") as HTMLSpanElement;
+          codeEl.textContent = tr.code;
           btn.dataset.trainId = tr.id;
           btn.addEventListener("click", (e) => {
             e.stopPropagation();
             const cur = this.latestTrains.get(tr.id);
             if (cur) this.currentTrainHandler?.(cur);
           });
-          this.trainButtons.set(tr.id, btn);
+          entry = {
+            btn,
+            codeEl,
+            lastCode: tr.code,
+            lastTitle: "",
+            lastActive: false,
+            lastTransform: "",
+            lastHidden: false,
+          };
+          this.trainButtons.set(tr.id, entry);
           container.appendChild(btn);
+        } else if (entry.lastCode !== tr.code) {
+          entry.lastCode = tr.code;
+          entry.codeEl.textContent = tr.code;
         }
 
         const title = `${state.lang === "en" ? tr.lineNameEn : tr.lineNameJa} (${tr.trainNumber})`;
-        if (btn.title !== title) {
-          btn.title = title;
-          btn.setAttribute("aria-label", title);
-        }
-        btn.classList.toggle("active", isSel);
-        btn.hidden = false;
-        btn.style.transform = `translate3d(${cssX.toFixed(1)}px, ${(cssY - 7).toFixed(1)}px, 0) translate(-50%, -100%)`;
+        const transform = `translate3d(${cssX.toFixed(1)}px, ${(cssY - 7).toFixed(1)}px, 0) translate(-50%, -100%)`;
+        updatePillMeta(entry, title, isSel, transform);
       }
     }
 
-    for (const [id, btn] of this.trainButtons) {
-      if (!activeTrainIds.has(id)) {
-        btn.hidden = true;
-      }
+    for (const [id, entry] of this.trainButtons) {
+      if (!activeTrainIds.has(id)) hidePill(entry);
     }
 
     // 4. YOKOHAMA AIR CABIN Floating Ropeway Pill
@@ -407,38 +475,42 @@ export class TransitBadgeLayer {
         const cssY = ((img.py - bounds.topLeft.y) / spanY) * bounds.heightCssPx;
         if (fitsClearOfChrome(cssX, cssY, 88, 20, 8, selCabinId !== null)) {
           showCabinPill = true;
-          if (!this.cabinButton) {
+          if (!this.cabinEntry) {
             const cBtn = document.createElement("button");
             cBtn.type = "button";
             cBtn.className = "cabin-pill";
             cBtn.innerHTML = `${CABIN_ICON_SVG}<span class="cp-lbl">AIR CABIN</span>`;
+            const lblEl = cBtn.querySelector("span.cp-lbl") as HTMLSpanElement;
             cBtn.addEventListener("click", (e) => {
               e.stopPropagation();
               if (this.latestCabin) this.currentAirCabinHandler?.(this.latestCabin);
             });
-            this.cabinButton = cBtn;
+            this.cabinEntry = {
+              btn: cBtn,
+              lblEl,
+              lastLbl: "AIR CABIN",
+              lastTitle: "",
+              lastActive: false,
+              lastTransform: "",
+              lastHidden: false,
+            };
             container.appendChild(cBtn);
           }
-          const lblSpan = this.cabinButton.querySelector("span.cp-lbl");
           const lblText = selCabinId ? `AIR CABIN #${targetCabin.cabinNumber}` : "AIR CABIN";
-          if (lblSpan && lblSpan.textContent !== lblText) {
-            lblSpan.textContent = lblText;
+          if (this.cabinEntry.lastLbl !== lblText) {
+            this.cabinEntry.lastLbl = lblText;
+            this.cabinEntry.lblEl.textContent = lblText;
           }
           const cTitle = `YOKOHAMA AIR CABIN #${targetCabin.cabinNumber} — ${
             state.lang === "en" ? targetCabin.directionEn : targetCabin.directionJa
           }`;
-          if (this.cabinButton.title !== cTitle) {
-            this.cabinButton.title = cTitle;
-            this.cabinButton.setAttribute("aria-label", cTitle);
-          }
-          this.cabinButton.classList.toggle("active", selCabinId !== null);
-          this.cabinButton.hidden = false;
-          this.cabinButton.style.transform = `translate3d(${cssX.toFixed(1)}px, ${(cssY - 8).toFixed(1)}px, 0) translate(-50%, -100%)`;
+          const transform = `translate3d(${cssX.toFixed(1)}px, ${(cssY - 8).toFixed(1)}px, 0) translate(-50%, -100%)`;
+          updatePillMeta(this.cabinEntry, cTitle, selCabinId !== null, transform);
         }
       }
     }
-    if (!showCabinPill && this.cabinButton) {
-      this.cabinButton.hidden = true;
+    if (!showCabinPill && this.cabinEntry) {
+      hidePill(this.cabinEntry);
     }
 
     // 5. Airborne Aircraft Pills (Live ADS-B & Haneda/Bay flights)
@@ -475,46 +547,52 @@ export class TransitBadgeLayer {
         placedPlaneCoords.push({ x: cssX, y: cssY });
         activePlaneIds.add(p.id);
 
-        let btn = this.planeButtons.get(p.id);
-        if (!btn) {
-          btn = document.createElement("button");
+        let entry = this.planeButtons.get(p.id);
+        if (!entry) {
+          const btn = document.createElement("button");
           btn.type = "button";
           btn.className = `plane-pill pm-${p.meshKind}${p.mode === "observed" ? " is-live" : ""}`;
           btn.innerHTML = `${p.meshKind === "heli" ? HELI_ICON_SVG : PLANE_ICON_SVG}<span class="pp-cs"></span><span class="pp-alt"></span>`;
+          const csEl = btn.querySelector("span.pp-cs") as HTMLSpanElement;
+          const altEl = btn.querySelector("span.pp-alt") as HTMLSpanElement;
           btn.dataset.planeId = p.id;
           btn.addEventListener("click", (e) => {
             e.stopPropagation();
             const cur = this.latestPlanes.get(p.id);
             if (cur) this.currentPlaneHandler?.(cur);
           });
-          this.planeButtons.set(p.id, btn);
+          entry = {
+            btn,
+            csEl,
+            altEl,
+            lastCs: "",
+            lastAlt: "",
+            lastTitle: "",
+            lastActive: false,
+            lastTransform: "",
+            lastHidden: false,
+          };
+          this.planeButtons.set(p.id, entry);
           container.appendChild(btn);
         }
 
-        const csEl = btn.querySelector("span.pp-cs");
-        if (csEl && csEl.textContent !== p.callsign) {
-          csEl.textContent = p.callsign;
+        if (entry.lastCs !== p.callsign) {
+          entry.lastCs = p.callsign;
+          entry.csEl.textContent = p.callsign;
         }
         const altLabel = `${p.altitudeM}m`;
-        const altEl = btn.querySelector("span.pp-alt");
-        if (altEl && altEl.textContent !== altLabel) {
-          altEl.textContent = altLabel;
+        if (entry.lastAlt !== altLabel) {
+          entry.lastAlt = altLabel;
+          entry.altEl.textContent = altLabel;
         }
         const pTitle = `${p.callsign} (${state.lang === "en" ? p.airlineEn : p.airlineJa}) · ${p.altitudeM}m · ${p.groundSpeedKmh}km/h`;
-        if (btn.title !== pTitle) {
-          btn.title = pTitle;
-          btn.setAttribute("aria-label", pTitle);
-        }
-        btn.classList.toggle("active", isSel);
-        btn.hidden = false;
-        btn.style.transform = `translate3d(${cssX.toFixed(1)}px, ${(cssY - 8).toFixed(1)}px, 0) translate(-50%, -100%)`;
+        const transform = `translate3d(${cssX.toFixed(1)}px, ${(cssY - 8).toFixed(1)}px, 0) translate(-50%, -100%)`;
+        updatePillMeta(entry, pTitle, isSel, transform);
       }
     }
 
-    for (const [id, btn] of this.planeButtons) {
-      if (!activePlaneIds.has(id)) {
-        btn.hidden = true;
-      }
+    for (const [id, entry] of this.planeButtons) {
+      if (!activePlaneIds.has(id)) hidePill(entry);
     }
   }
 }

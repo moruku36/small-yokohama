@@ -12,6 +12,9 @@ const YOKOHAMA_BUS_BBOX = {
   maxLat: 35.485,
 };
 
+const MAX_GTFS_RT_BYTES = 4 * 1024 * 1024;
+const MAX_GTFS_ENTITIES = 5000;
+
 function readVarint(buf, state) {
   let result = 0n;
   let shift = 0n;
@@ -33,12 +36,17 @@ function skipField(buf, state, wireType) {
   if (wireType === 0) {
     readVarint(buf, state);
   } else if (wireType === 1) {
-    state.pos = Math.min(buf.length, state.pos + 8);
+    if (state.pos + 8 > buf.length) throw new Error("Truncated fixed64 field");
+    state.pos += 8;
   } else if (wireType === 2) {
     const len = readVarint(buf, state);
-    state.pos = Math.min(buf.length, state.pos + Math.max(0, len));
+    if (len < 0 || state.pos + len > buf.length) {
+      throw new Error("Truncated length-delimited skipped field");
+    }
+    state.pos += len;
   } else if (wireType === 5) {
-    state.pos = Math.min(buf.length, state.pos + 4);
+    if (state.pos + 4 > buf.length) throw new Error("Truncated fixed32 field");
+    state.pos += 4;
   } else {
     throw new Error(`Unsupported protobuf wire type: ${wireType}`);
   }
@@ -178,8 +186,12 @@ function decodeFeedEntity(buf) {
 
 function decodeGtfsRtVehiclePositions(input) {
   const buf = Buffer.isBuffer(input) ? input : Buffer.from(input);
+  if (buf.length > MAX_GTFS_RT_BYTES) {
+    throw new Error(`GTFS-RT payload exceeds max size (${MAX_GTFS_RT_BYTES} bytes)`);
+  }
   const state = { pos: 0 };
   let headerTimestamp = null;
+  let entityCount = 0;
   const reports = [];
 
   while (state.pos < buf.length) {
@@ -190,6 +202,10 @@ function decodeGtfsRtVehiclePositions(input) {
       const hdr = decodeFeedHeader(readBytesSlice(buf, state));
       headerTimestamp = hdr.timestamp;
     } else if (field === 2 && wire === 2) {
+      entityCount++;
+      if (entityCount > MAX_GTFS_ENTITIES) {
+        throw new Error(`GTFS-RT feed exceeds max entities (${MAX_GTFS_ENTITIES})`);
+      }
       const ent = decodeFeedEntity(readBytesSlice(buf, state));
       if (!ent.vehicle || !ent.vehicle.position) continue;
       const vp = ent.vehicle;
@@ -378,8 +394,10 @@ async function fetchOdptBusFeed(token) {
         signal: AbortSignal.timeout(5000),
       });
       if (!res.ok) continue;
+      const contentLen = Number(res.headers?.get?.("content-length") || 0);
+      if (Number.isFinite(contentLen) && contentLen > MAX_GTFS_RT_BYTES) continue;
       const arr = await res.arrayBuffer();
-      if (arr && arr.byteLength > 0) {
+      if (arr && arr.byteLength > 0 && arr.byteLength <= MAX_GTFS_RT_BYTES) {
         return Buffer.from(arr);
       }
     } catch {
@@ -389,7 +407,16 @@ async function fetchOdptBusFeed(token) {
   return null;
 }
 
-async function handler(_req, res) {
+async function handler(req, res) {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  if (req && req.method && req.method !== "GET" && req.method !== "HEAD") {
+    res.setHeader("Allow", "GET, HEAD");
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("Content-Type", "application/json; charset=utf-8");
+    res.statusCode = 405;
+    res.end(JSON.stringify({ error: "Method Not Allowed" }));
+    return;
+  }
   res.setHeader("Content-Type", "application/json; charset=utf-8");
   res.setHeader("Cache-Control", "public, s-maxage=15, stale-while-revalidate=30");
 

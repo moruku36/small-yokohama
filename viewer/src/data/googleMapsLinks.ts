@@ -21,6 +21,32 @@ function normalizeHeadingDeg(headingDeg: number): number {
   return Math.round(((headingDeg % 360) + 360) % 360) % 360;
 }
 
+export function sanitizeExternalHttpUrl(raw: string | undefined | null): string | null {
+  if (!raw || typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === "https:" ? parsed.href : null;
+  } catch {
+    return null;
+  }
+}
+
+export function isTrustedStreetViewEmbedUrl(raw: string | undefined | null): boolean {
+  if (!raw || typeof raw !== "string") return false;
+  try {
+    const parsed = new URL(raw.trim());
+    return (
+      parsed.protocol === "https:" &&
+      parsed.hostname === "www.google.com" &&
+      parsed.pathname.startsWith("/maps/embed/v1/streetview")
+    );
+  } catch {
+    return false;
+  }
+}
+
 export function buildGoogleMapsPlaceUrl(lat: number, lon: number, label?: string): string {
   const q = label
     ? `${label} ${lat.toFixed(6)},${lon.toFixed(6)}`
@@ -82,7 +108,8 @@ export function resolveSelectedGoogleMapsLinks(
   embedKey = getGoogleMapsEmbedKey(),
 ): ResolvedGoogleMapsLinks {
   const placeUrl =
-    target.customMapsUrl || buildGoogleMapsPlaceUrl(target.lat, target.lon, target.label);
+    sanitizeExternalHttpUrl(target.customMapsUrl) ??
+    buildGoogleMapsPlaceUrl(target.lat, target.lon, target.label);
   const allowSv = target.allowStreetView !== false;
   const allowDir = target.allowDirections !== false;
   const streetViewUrl = allowSv
