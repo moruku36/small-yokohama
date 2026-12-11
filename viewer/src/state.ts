@@ -8,6 +8,7 @@ import {
 } from "@small-yokohama/core";
 import type { ResolvedAirCabinGondola } from "./data/airCabinFeed.js";
 import type { ResolvedPlane } from "./data/planeFeed.js";
+import { findQuizSpot, type QuizSlug } from "./data/quizSpots.js";
 import type { ResolvedRideAlongCar } from "./data/trafficFeed.js";
 import type { ResolvedTrain } from "./data/trainFeed.js";
 import type { AnimatedPortCall } from "./data/vehicleFeed.js";
@@ -84,6 +85,8 @@ export interface ViewerState {
   reducedMotion: boolean;
   activeTab: DropTab;
   searchQuery: string;
+  activeQuizSlug: QuizSlug | null;
+  quizZoomedOut: boolean;
   tvMode: boolean;
   aboutOpen: boolean;
   /** Ambient harbour sound (off until the visitor turns it on: browsers block autoplay). */
@@ -175,25 +178,42 @@ export function createInitialViewerState(
     : 0.6;
   const maxZoom = isFullMap ? 96 : 16;
 
-  // ?at=lat,lon,650m (geographic, as Small SF shares views) wins over the older ?x=&y=&z= image coordinates
+  // ?at=lat,lon,650m (geographic, as Small SF shares views) wins over the older ?x=&y=&z= image coordinates;
+  // ?quiz=<slug> frames the curated quiz landmark closely unless explicit camera coordinates were provided.
+  const quizSpot = findQuizSpot(params.get("quiz"));
+  const hasExplicitCoords = params.has("at") || params.has("x") || params.has("y");
   const geo = parseAtParam(params.get("at"));
   const geoView = geo ? geoViewToCameraView(camera, geo) : null;
+  const quizView =
+    quizSpot && !hasExplicitCoords
+      ? geoViewToCameraView(camera, {
+          lat: quizSpot.lat,
+          lon: quizSpot.lon,
+          metersAcross: quizSpot.tightMetersAcross,
+        })
+      : null;
 
   const centerImgX = geoView
     ? geoView.centerImgX
     : params.has("x")
       ? clampNumber(rawX, 0, camera.imageWidthPx)
-      : defaultCenterX;
+      : quizView
+        ? quizView.centerImgX
+        : defaultCenterX;
   const centerImgY = geoView
     ? geoView.centerImgY
     : params.has("y")
       ? clampNumber(rawY, 0, camera.imageHeightPx)
-      : defaultCenterY;
+      : quizView
+        ? quizView.centerImgY
+        : defaultCenterY;
   const zoom = geoView
     ? clampNumber(geoView.zoom, minZoom, maxZoom)
     : params.has("z")
       ? clampNumber(rawZ, minZoom, maxZoom)
-      : computeDefaultFullMapZoom(camera, viewport.width, viewport.height);
+      : quizView
+        ? clampNumber(quizView.zoom, minZoom, maxZoom)
+        : computeDefaultFullMapZoom(camera, viewport.width, viewport.height);
 
   let sunHourJst: number | null;
   if (rawHour === "live") {
@@ -249,6 +269,8 @@ export function createInitialViewerState(
     reducedMotion: prefersReducedMotion,
     activeTab: null,
     searchQuery: "",
+    activeQuizSlug: quizSpot && !hasExplicitCoords ? quizSpot.slug : null,
+    quizZoomedOut: false,
     tvMode: false,
     aboutOpen: false,
     soundOn: false,

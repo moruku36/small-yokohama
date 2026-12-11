@@ -1916,6 +1916,84 @@ html[data-theme="dark"] .gmaps-btn.primary:hover {
   background: var(--u-card);
 }
 
+/* ---- "この横浜、どこだ？" Quiz Answer Card ---- */
+.quiz-question {
+  margin: 6px 0 4px;
+  padding: 6px 9px;
+  border-left: 2px solid var(--u-coral);
+  background: var(--u-coral-soft);
+  border-radius: 0 4px 4px 0;
+  font-family: var(--u-serif);
+  font-size: 14.5px;
+  line-height: 1.35;
+  color: var(--u-ink);
+}
+
+.quiz-panel {
+  margin-top: 10px;
+  padding: 9px 10px 8px;
+  border-radius: 4px;
+  border: 1px solid var(--u-line);
+  background: rgba(255, 255, 255, 0.42);
+}
+
+html[data-theme="dark"] .quiz-panel {
+  background: rgba(24, 26, 30, 0.36);
+}
+
+.quiz-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.quiz-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 10px;
+  border-radius: 4px;
+  border: 1px solid var(--u-line);
+  background: var(--u-card);
+  color: var(--u-text);
+  font-family: var(--u-sans);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  transition: color 0.14s ease, border-color 0.14s ease, background 0.14s ease;
+}
+
+.quiz-btn.primary {
+  background: var(--u-coral);
+  color: #fff;
+  border-color: var(--u-coral);
+}
+
+.quiz-btn:hover {
+  border-color: var(--u-coral);
+  color: var(--u-coral);
+  background: var(--u-solid);
+}
+
+.quiz-btn.primary:hover {
+  background: #d84b39;
+  border-color: #d84b39;
+  color: #fff;
+}
+
+.quiz-btn:focus-visible {
+  outline: 2px solid var(--u-coral);
+  outline-offset: 2px;
+}
+
+.quiz-hint {
+  margin: 7px 0 0;
+  font-family: var(--u-sans);
+  font-size: 11px;
+  color: var(--u-mute);
+  line-height: 1.35;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .follow-dot {
     animation: none;

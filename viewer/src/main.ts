@@ -15,6 +15,13 @@ import {
   type LivePlaneApiPayload,
   type ResolvedPlane,
 } from "./data/planeFeed.js";
+import { QuizAnalytics } from "./data/analytics.js";
+import {
+  buildQuizShareUrl,
+  findQuizSpot,
+  getNextQuizSpot,
+  type QuizSlug,
+} from "./data/quizSpots.js";
 import {
   loadCurrentRelease,
   resolveFeatureById,
@@ -184,6 +191,19 @@ async function bootstrap(): Promise<void> {
     prefersReducedMotion,
     { width: window.innerWidth, height: window.innerHeight },
   );
+  const analytics = new QuizAnalytics(window.location.search);
+  const isCompactViewport = () => window.innerWidth <= 700;
+  if (state.activeQuizSlug) {
+    const initialQuiz = findQuizSpot(state.activeQuizSlug);
+    const quizLandmark = initialQuiz
+      ? bundle.landmarks.find((l) => l.id === initialQuiz.landmarkId)
+      : undefined;
+    if (quizLandmark) {
+      state.selected = { kind: "landmark", landmark: quizLandmark };
+    } else {
+      state.activeQuizSlug = null;
+    }
+  }
 
   const sessionStartDate = new Date();
   // Weather enriches the map, but the base drawing must not wait for either endpoint.
@@ -322,6 +342,9 @@ async function bootstrap(): Promise<void> {
 
   const selectVehicle = (rv: ResolvedVehicle) => {
     stopTv(false);
+    state.activeQuizSlug = null;
+    state.quizZoomedOut = false;
+    analytics.trackExploreTap("vehicle", state.lang, isCompactViewport());
     state.following = true;
     state.selected = {
       kind: "vehicle",
@@ -336,6 +359,9 @@ async function bootstrap(): Promise<void> {
 
   const selectTrain = (tr: ResolvedTrain) => {
     stopTv(false);
+    state.activeQuizSlug = null;
+    state.quizZoomedOut = false;
+    analytics.trackExploreTap("train", state.lang, isCompactViewport());
     const liveTr = resolvedTrains.find((x) => x.id === tr.id) ?? tr;
     state.following = true;
     state.selected = { kind: "train", train: liveTr };
@@ -346,6 +372,9 @@ async function bootstrap(): Promise<void> {
 
   const selectPlane = (p: ResolvedPlane) => {
     stopTv(false);
+    state.activeQuizSlug = null;
+    state.quizZoomedOut = false;
+    analytics.trackExploreTap("plane", state.lang, isCompactViewport());
     const liveP = resolvedPlanes.find((x) => x.id === p.id) ?? p;
     state.following = true;
     state.selected = { kind: "plane", plane: liveP };
@@ -357,6 +386,9 @@ async function bootstrap(): Promise<void> {
 
   const selectAirCabin = (cabin: ResolvedAirCabinGondola) => {
     stopTv(false);
+    state.activeQuizSlug = null;
+    state.quizZoomedOut = false;
+    analytics.trackExploreTap("aircabin", state.lang, isCompactViewport());
     const liveC = resolvedAirCabins.find((x) => x.id === cabin.id) ?? cabin;
     state.following = true;
     state.selected = { kind: "aircabin", cabin: liveC };
@@ -368,6 +400,9 @@ async function bootstrap(): Promise<void> {
 
   const selectRideAlong = (car: ResolvedRideAlongCar, zoomToStreet = false) => {
     stopTv(false);
+    state.activeQuizSlug = null;
+    state.quizZoomedOut = false;
+    analytics.trackExploreTap("ridealong", state.lang, isCompactViewport());
     state.showTraffic = true;
     activeRideCar = car;
     state.following = true;
@@ -942,8 +977,79 @@ async function bootstrap(): Promise<void> {
         railBundle,
       );
     },
+    onStartQuiz: (slug: QuizSlug) => {
+      const q = findQuizSpot(slug);
+      if (!q) return;
+      const lm = bundle.landmarks.find((l) => l.id === q.landmarkId);
+      if (!lm) return;
+      stopTv(false);
+      state.following = false;
+      state.activeQuizSlug = q.slug;
+      state.quizZoomedOut = false;
+      state.selected = { kind: "landmark", landmark: lm };
+      state.activeTab = null;
+      mapViewer.panToLonLat(
+        q.lon,
+        q.lat,
+        q.elevationM,
+        metersAcrossToZoom(bundle.camera, q.tightMetersAcross),
+      );
+      mapViewer.updateState(state, resolvedFeed, resolvedTrains);
+      refreshUi();
+    },
+    onQuizToggleZoom: () => {
+      const q = state.activeQuizSlug ? findQuizSpot(state.activeQuizSlug) : null;
+      if (!q) return;
+      stopTv(false);
+      state.following = false;
+      if (!state.quizZoomedOut) {
+        state.quizZoomedOut = true;
+        analytics.trackQuizZoomOut(q.slug, state.lang, isCompactViewport());
+        mapViewer.panToLonLat(
+          q.wideCenterLon,
+          q.wideCenterLat,
+          q.elevationM,
+          metersAcrossToZoom(bundle.camera, q.wideMetersAcross),
+        );
+      } else {
+        state.quizZoomedOut = false;
+        mapViewer.panToLonLat(
+          q.lon,
+          q.lat,
+          q.elevationM,
+          metersAcrossToZoom(bundle.camera, q.tightMetersAcross),
+        );
+      }
+      refreshUi();
+    },
+    onQuizNext: () => {
+      const cur = state.activeQuizSlug;
+      if (!cur) return;
+      const next = getNextQuizSpot(cur);
+      analytics.trackQuizNext(next.slug, state.lang, isCompactViewport());
+      handlers.onStartQuiz?.(next.slug);
+    },
+    onQuizShare: async (anchorEl?: HTMLElement | null) => {
+      const q = state.activeQuizSlug ? findQuizSpot(state.activeQuizSlug) : null;
+      if (!q) return false;
+      analytics.trackQuizShare(q.slug, state.lang, isCompactViewport());
+      const shareUrl = buildQuizShareUrl(window.location.origin, q.slug, { lang: state.lang });
+      if (navigator.clipboard?.writeText) {
+        try {
+          await navigator.clipboard.writeText(shareUrl);
+        } catch {
+          showToast(getDict(state.lang).quizShareCopied, anchorEl);
+          return true;
+        }
+      }
+      showToast(getDict(state.lang).quizShareCopied, anchorEl);
+      return true;
+    },
     onSelectLandmarkId: (id: string) => {
       stopTv(false);
+      state.activeQuizSlug = null;
+      state.quizZoomedOut = false;
+      analytics.trackExploreTap("landmark", state.lang, isCompactViewport());
       state.following = false;
       const lm = bundle.landmarks.find((l) => l.id === id);
       if (!lm) return;
@@ -954,6 +1060,9 @@ async function bootstrap(): Promise<void> {
     },
     onSelectFeatureId: (fid: number) => {
       stopTv(false);
+      state.activeQuizSlug = null;
+      state.quizZoomedOut = false;
+      analytics.trackExploreTap("feature", state.lang, isCompactViewport());
       state.following = false;
       const feat = resolveFeatureById(bundle, fid);
       if (!feat || feat.lon === undefined || feat.lat === undefined) return;
@@ -965,6 +1074,9 @@ async function bootstrap(): Promise<void> {
     },
     onSelectPoi: (poi: PoiRecord) => {
       stopTv(false);
+      state.activeQuizSlug = null;
+      state.quizZoomedOut = false;
+      analytics.trackExploreTap("poi", state.lang, isCompactViewport());
       state.following = false;
       state.selected = { kind: "poi", poi };
       state.activeTab = null;
@@ -973,6 +1085,9 @@ async function bootstrap(): Promise<void> {
     },
     onSelectPortCall: (pc: AnimatedPortCall) => {
       stopTv(false);
+      state.activeQuizSlug = null;
+      state.quizZoomedOut = false;
+      analytics.trackExploreTap("portcall", state.lang, isCompactViewport());
       const livePc = resolvedFeed.portCalls.find((x) => x.id === pc.id) ?? pc;
       state.following = livePc.moving !== false;
       state.selected = { kind: "portcall", portCall: livePc };
@@ -986,6 +1101,8 @@ async function bootstrap(): Promise<void> {
     onClearSelection: () => {
       stopTv(false);
       activeRideCar = null;
+      state.activeQuizSlug = null;
+      state.quizZoomedOut = false;
       state.following = false;
       state.selected = null;
       mapViewer.updateState(state, resolvedFeed, resolvedTrains);
@@ -1001,6 +1118,9 @@ async function bootstrap(): Promise<void> {
     onSelectRideAlong: (car) => selectRideAlong(car, false),
     onSelectLandmark: (lm) => {
       stopTv(false);
+      state.activeQuizSlug = null;
+      state.quizZoomedOut = false;
+      analytics.trackExploreTap("landmark", state.lang, isCompactViewport());
       state.following = false;
       state.selected = { kind: "landmark", landmark: lm };
       state.activeTab = null;
@@ -1009,6 +1129,9 @@ async function bootstrap(): Promise<void> {
     },
     onSelectFeature: (feat: SceneFeatureRecord, lon: number, lat: number) => {
       stopTv(false);
+      state.activeQuizSlug = null;
+      state.quizZoomedOut = false;
+      analytics.trackExploreTap("feature", state.lang, isCompactViewport());
       state.following = false;
       state.selected = { kind: "feature", feature: feat, lon, lat };
       state.activeTab = null;
@@ -1017,6 +1140,9 @@ async function bootstrap(): Promise<void> {
     },
     onSelectPortCall: (pc) => {
       stopTv(false);
+      state.activeQuizSlug = null;
+      state.quizZoomedOut = false;
+      analytics.trackExploreTap("portcall", state.lang, isCompactViewport());
       state.following = pc.moving !== false;
       state.selected = { kind: "portcall", portCall: pc };
       state.activeTab = null;
@@ -1024,8 +1150,10 @@ async function bootstrap(): Promise<void> {
       refreshUi();
     },
     onClearSelection: () => {
-      const hadUi = Boolean(state.selected || state.activeTab);
+      const hadUi = Boolean(state.selected || state.activeTab || state.activeQuizSlug);
       activeRideCar = null;
+      state.activeQuizSlug = null;
+      state.quizZoomedOut = false;
       state.following = false;
       state.selected = null;
       state.activeTab = null;
@@ -1042,6 +1170,9 @@ async function bootstrap(): Promise<void> {
       mapLoadState = loadState;
       updateStatus();
       syncViewportOverlays();
+      if (loadState === "ready") {
+        analytics.trackMapOpen(state.lang, isCompactViewport());
+      }
       if (loadState !== "loading" && cloudIntro) {
         const intro = cloudIntro;
         cloudIntro = null;

@@ -170,6 +170,16 @@ function main() {
     cpSync(src, join(DEPLOY_DIR, staticFile));
   }
 
+  const srcQuizDir = join(VIEWER_DIST_DIR, "quiz");
+  const dstQuizDir = join(DEPLOY_DIR, "quiz");
+  for (const qImg of ["og-circle-walk.jpg", "og-red-brick.jpg", "og-osanbashi.jpg"]) {
+    const qSrc = join(srcQuizDir, qImg);
+    if (!existsSync(qSrc)) {
+      throw new Error(`Missing built quiz OGP asset ${qSrc}`);
+    }
+  }
+  cpSync(srcQuizDir, dstQuizDir, { recursive: true });
+
   // Copy manifests, fixtures, and strictly lossless PNG data layers verbatim
   for (const name of ["release.json", "features.json", "landmarks.json", "qa-report.json"]) {
     cpSync(join(SRC_RELEASE_DIR, name), join(DST_RELEASE_DIR, name));
@@ -241,10 +251,15 @@ function main() {
     installCommand: null,
     outputDirectory: ".",
     cleanUrls: true,
+    rewrites: [{ source: "/q/:slug", destination: "/api/quiz-page?slug=:slug" }],
     headers: [
       {
         source: "/assets/(.*)",
         headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
+      },
+      {
+        source: "/quiz/(.*)",
+        headers: [{ key: "Cache-Control", value: "public, max-age=86400" }],
       },
       {
         // Only content-hashed requests may be kept forever; the bare path can change next deploy
