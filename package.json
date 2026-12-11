@@ -16,6 +16,7 @@
     "build:full": "npm --workspace @small-yokohama/pilot-builder run build:full",
     "build:3d-layers": "node tools/build-yokohama-3d-layers.mjs",
     "build:vercel": "node tools/prepare-vercel-deploy.mjs",
+    "stats:quiz": "node tools/quiz-stats.mjs",
     "dev": "node tools/ensure-pilot.mjs && npm --workspace @small-yokohama/viewer run dev",
     "build": "node tools/ensure-pilot.mjs && npm --workspace @small-yokohama/viewer run build",
     "preview": "node tools/ensure-pilot.mjs && npm --workspace @small-yokohama/viewer run preview",

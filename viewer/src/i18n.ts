@@ -127,6 +127,7 @@ export interface I18nDict {
   directionsModes: Record<"walking" | "transit" | "driving", string>;
   selectedEyebrow: string;
   placesGroups: {
+    quiz: string;
     landmarks: string;
     stations: string;
     corporate: string;
@@ -134,6 +135,14 @@ export interface I18nDict {
     parks: string;
     ships: string;
   };
+  quizEyebrow: string;
+  quizAnswerPrefix: string;
+  quizZoomOutBtn: string;
+  quizZoomInBtn: string;
+  quizNextBtn: string;
+  quizShareBtn: string;
+  quizShareCopied: string;
+  quizExploreHint: string;
   skyDescriptions: Record<"day" | "golden" | "twilight" | "night", string>;
   aboutTitle: string;
   aboutLead: string;
@@ -310,6 +319,7 @@ const JA: I18nDict = {
   },
   selectedEyebrow: "選択中",
   placesGroups: {
+    quiz: "この横浜、どこだ？（3問）",
     landmarks: "名所・ランドマーク",
     stations: "主要駅",
     corporate: "企業本社・文化・図書館",
@@ -317,6 +327,14 @@ const JA: I18nDict = {
     parks: "公園・庭園",
     ships: "客船・入港予定",
   },
+  quizEyebrow: "この横浜、どこだ？",
+  quizAnswerPrefix: "答え：",
+  quizZoomOutBtn: "少し引いて周りを見る",
+  quizZoomInBtn: "スポットに寄る",
+  quizNextBtn: "次の問題",
+  quizShareBtn: "この問題を共有",
+  quizShareCopied: "問題のリンクをコピーしました",
+  quizExploreHint: "近くの建物やバス・客船をタップして探索できます",
   skyDescriptions: {
     day: "晴天の横浜港",
     golden: "港を染める夕暮れ",
@@ -499,6 +517,7 @@ const EN: I18nDict = {
   },
   selectedEyebrow: "Selected",
   placesGroups: {
+    quiz: "Where in Yokohama? (3 Quizzes)",
     landmarks: "Landmarks",
     stations: "Stations",
     corporate: "Corporate HQs & Culture",
@@ -506,6 +525,14 @@ const EN: I18nDict = {
     parks: "Parks and gardens",
     ships: "Harbor ships",
   },
+  quizEyebrow: "Where in Yokohama?",
+  quizAnswerPrefix: "Answer: ",
+  quizZoomOutBtn: "Zoom out for context",
+  quizZoomInBtn: "Zoom back in",
+  quizNextBtn: "Next quiz",
+  quizShareBtn: "Share quiz",
+  quizShareCopied: "Copied quiz link.",
+  quizExploreHint: "Tap any nearby building, bus, or ship to explore.",
   skyDescriptions: {
     day: "clear over Yokohama Bay",
     golden: "golden hour over the harbor",

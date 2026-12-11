@@ -12,6 +12,12 @@ import {
   type GoogleMapsTarget,
 } from "../data/googleMapsLinks.js";
 import type { ResolvedPlane } from "../data/planeFeed.js";
+import {
+  QUIZ_SPOTS,
+  findQuizSpot,
+  getNextQuizSpot,
+  type QuizSlug,
+} from "../data/quizSpots.js";
 import type { LoadedReleaseBundle } from "../data/releaseLoader.js";
 import { resolveStationDepartures } from "../data/stationDepartures.js";
 import type { ResolvedRideAlongCar } from "../data/trafficFeed.js";
@@ -88,6 +94,10 @@ export interface UiHandlers {
   onToggleFollow: () => void;
   onOpenStreetView?: (modal: StreetViewModalState) => void;
   onCloseStreetView?: () => void;
+  onStartQuiz?: (slug: QuizSlug) => void;
+  onQuizToggleZoom?: () => void;
+  onQuizNext?: () => void;
+  onQuizShare?: (anchorEl?: HTMLElement | null) => Promise<boolean>;
 }
 
 function escapeHtml(text: string): string {
@@ -316,6 +326,13 @@ function bindListSelections(
     });
   });
 
+  container.querySelectorAll<HTMLButtonElement>("button[data-quiz-slug]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const slug = btn.dataset.quizSlug as QuizSlug | undefined;
+      if (slug) handlers.onStartQuiz?.(slug);
+    });
+  });
+
   container.querySelectorAll<HTMLButtonElement>("button[data-poi-id]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const poi = bundle.pois.find((p) => p.id === btn.dataset.poiId);
@@ -415,7 +432,24 @@ function renderPlacesGroupsHtml(
       </section>
     `;
 
+  const quizHtml = `
+    <section class="places-group quiz-places-group">
+      <h3>${escapeHtml(d.placesGroups.quiz)}</h3>
+      <ul>
+        ${QUIZ_SPOTS.map(
+          (q) => `
+          <li>
+            <button type="button" data-quiz-slug="${escapeHtml(q.slug)}">
+              ${escapeHtml(state.lang === "en" ? q.shortPromptEn : q.shortPromptJa)}
+            </button>
+          </li>`,
+        ).join("")}
+      </ul>
+    </section>
+  `;
+
   return (
+    quizHtml +
     renderGroup(d.placesGroups.landmarks, landmarks) +
     renderGroup(d.placesGroups.stations, stations) +
     renderGroup(d.placesGroups.corporate, corporate) +
@@ -788,6 +822,12 @@ export function renderCard(
   let rowsHtml = "";
   let gmapsTarget: GoogleMapsTarget = { lat: 35.4526, lon: 139.6429 };
 
+  const activeQuiz = state.activeQuizSlug ? findQuizSpot(state.activeQuizSlug) : null;
+  const isQuizCard = Boolean(
+    activeQuiz && sel.kind === "landmark" && sel.landmark.id === activeQuiz.landmarkId,
+  );
+  let eyebrowText = d.selectedEyebrow;
+
   if (sel.kind === "vehicle") {
     const liveMatch = feed?.vehicles.find((rv) => rv.record.entityId === sel.vehicle.entityId);
     const v = liveMatch?.record ?? sel.vehicle;
@@ -917,19 +957,42 @@ export function renderCard(
     gmapsTarget = { lat: car.lat, lon: car.lon, label: title, headingDeg: car.bearingDeg };
   } else if (sel.kind === "landmark") {
     const lm = sel.landmark;
-    title = state.lang === "en" ? lm.nameEn : lm.nameJa;
-    sub = state.lang === "en" ? "" : lm.nameEn;
-    badgeHtml = `<span class="badge">${escapeHtml(formatCategory(lm.category, state.lang))}</span>`;
-    bodyNote = `<p class="card-sub" style="margin-top:6px;">${escapeHtml(state.lang === "en" ? lm.descriptionEn : lm.descriptionJa)}</p>`;
-    extraBlockHtml = buildStationBoardHtml(
-      lm.id,
-      lm.nameJa,
-      lm.nameEn,
-      lm.category,
-      state,
-      railBundle,
-      trains,
-    );
+    if (isQuizCard && activeQuiz) {
+      const nextQuiz = getNextQuizSpot(activeQuiz.slug);
+      eyebrowText = `${d.quizEyebrow} · Q${activeQuiz.number}/${QUIZ_SPOTS.length}`;
+      const question = state.lang === "en" ? activeQuiz.questionEn : activeQuiz.questionJa;
+      const answer = state.lang === "en" ? activeQuiz.answerEn : activeQuiz.answerJa;
+      const context = state.lang === "en" ? activeQuiz.contextEn : activeQuiz.contextJa;
+      const nextShort = state.lang === "en" ? nextQuiz.shortPromptEn : nextQuiz.shortPromptJa;
+      title = `${d.quizAnswerPrefix}${answer}`;
+      sub = state.lang === "en" ? "" : activeQuiz.answerEn;
+      badgeHtml = `<p class="quiz-question">${escapeHtml(question)}</p>`;
+      bodyNote = `<p class="card-sub" style="margin-top:6px;">${escapeHtml(context)}</p>`;
+      extraBlockHtml = `
+        <div class="quiz-panel">
+          <div class="quiz-actions">
+            <button type="button" class="quiz-btn primary" id="btn-quiz-zoom">${escapeHtml(state.quizZoomedOut ? d.quizZoomInBtn : d.quizZoomOutBtn)}</button>
+            <button type="button" class="quiz-btn" id="btn-quiz-next" title="${escapeHtml(nextShort)}">${escapeHtml(`${d.quizNextBtn} (Q${nextQuiz.number})`)}</button>
+            <button type="button" class="quiz-btn" id="btn-quiz-share">${escapeHtml(d.quizShareBtn)}</button>
+          </div>
+          <p class="quiz-hint">${escapeHtml(d.quizExploreHint)}</p>
+        </div>
+      `;
+    } else {
+      title = state.lang === "en" ? lm.nameEn : lm.nameJa;
+      sub = state.lang === "en" ? "" : lm.nameEn;
+      badgeHtml = `<span class="badge">${escapeHtml(formatCategory(lm.category, state.lang))}</span>`;
+      bodyNote = `<p class="card-sub" style="margin-top:6px;">${escapeHtml(state.lang === "en" ? lm.descriptionEn : lm.descriptionJa)}</p>`;
+      extraBlockHtml = buildStationBoardHtml(
+        lm.id,
+        lm.nameJa,
+        lm.nameEn,
+        lm.category,
+        state,
+        railBundle,
+        trains,
+      );
+    }
     const addr = lm.address ? formatAddress(lm.address, state.lang) : "";
     const cosmoRow =
       lm.id === "lm-cosmo-world"
@@ -1072,7 +1135,7 @@ export function renderCard(
     : "";
 
   const html = `
-    <div class="card-eyebrow">${escapeHtml(d.selectedEyebrow)}</div>
+    <div class="card-eyebrow">${escapeHtml(eyebrowText)}</div>
     <div class="card-head">
       <div>
         <h2 class="card-title">${escapeHtml(title)}</h2>
@@ -1121,6 +1184,11 @@ export function renderCard(
   if (focusedId) el.querySelector<HTMLElement>(`#${focusedId}`)?.focus({ preventScroll: true });
 
   el.querySelector("#btn-card-close")?.addEventListener("click", handlers.onClearSelection);
+  el.querySelector("#btn-quiz-zoom")?.addEventListener("click", () => handlers.onQuizToggleZoom?.());
+  el.querySelector("#btn-quiz-next")?.addEventListener("click", () => handlers.onQuizNext?.());
+  el.querySelector("#btn-quiz-share")?.addEventListener("click", (e) => {
+    void handlers.onQuizShare?.(e.currentTarget as HTMLButtonElement);
+  });
   el.querySelector("#btn-follow")?.addEventListener("click", handlers.onToggleFollow);
   el.querySelector("#btn-switch-ride")?.addEventListener("click", () =>
     handlers.onSwitchRideAlong?.(),

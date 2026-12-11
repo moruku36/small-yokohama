@@ -277,3 +277,51 @@ test("keeps home labels calm, reveals more on zoom-in, jumps on Search Enter, an
   await expect(page.locator("#about-modal")).toBeHidden();
   await expect(page.locator("#btn-about")).toBeFocused();
 });
+
+test("opens a quiz permalink on the answer card, zooms out, steps to next quiz, and records exploration events", async ({ page }) => {
+  const events: Array<Record<string, unknown>> = [];
+  await page.route("**/api/event", async (route) => {
+    const raw = route.request().postData();
+    if (raw) events.push(JSON.parse(raw) as Record<string, unknown>);
+    await route.fulfill({ status: 204, body: "" });
+  });
+
+  const firstTile = waitForTile(page);
+  await page.goto("/?quiz=circle-walk&lang=ja&src=x&post=q1&intro=0");
+  await firstTile;
+
+  await expect(page.locator("#card .card-title")).toContainText("新港サークルウォーク");
+  await expect(page.locator("#btn-quiz-zoom")).toContainText("少し引いて周りを見る");
+
+  await expect
+    .poll(() => events.find((e) => e.event === "map_open"))
+    .toMatchObject({ event: "map_open", quiz: "circle-walk", src: "x", post: "q1", lang: "ja" });
+
+  await page.locator("#btn-quiz-zoom").click();
+  await expect(page.locator("#btn-quiz-zoom")).toContainText("スポットに寄る");
+  await expect
+    .poll(() => events.find((e) => e.event === "quiz_zoom_out"))
+    .toMatchObject({ event: "quiz_zoom_out", quiz: "circle-walk", src: "x", post: "q1" });
+
+  await page.locator("#btn-quiz-next").click();
+  await expect(page.locator("#card .card-title")).toContainText("横浜赤レンガ倉庫");
+  await expect
+    .poll(() => events.find((e) => e.event === "quiz_next"))
+    .toMatchObject({ event: "quiz_next", quiz: "red-brick", src: "x", post: "q1" });
+
+  await page.keyboard.press("/");
+  await expect(page.locator("#inp-search")).toBeFocused();
+  await page.locator("#inp-search").fill("大さん橋");
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#card .card-title")).toContainText("大さん橋");
+  await expect
+    .poll(() => events.find((e) => e.event === "explore_tap"))
+    .toMatchObject({
+      event: "explore_tap",
+      quiz: "circle-walk",
+      src: "x",
+      post: "q1",
+      targetKind: "poi",
+      firstExplore: true,
+    });
+});
