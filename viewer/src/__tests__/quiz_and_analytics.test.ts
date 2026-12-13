@@ -41,16 +41,29 @@ describe("Yokohama quiz catalog, cropped assets, and initial framing", () => {
     ),
   ) as { landmarks: Landmark[] };
 
-  it("matches all 3 quiz spots to real landmarks and verified SNS/OGP image files", () => {
-    expect(QUIZ_SPOTS.map((q) => q.slug)).toEqual(["circle-walk", "red-brick", "osanbashi"]);
+  it("matches all 7 quiz spots to real landmarks and verified SNS/OGP image files", () => {
+    expect(QUIZ_SPOTS.map((q) => q.slug)).toEqual([
+      "circle-walk",
+      "red-brick",
+      "osanbashi",
+      "yokohama-stadium",
+      "nippon-maru",
+      "hikawa-maru",
+      "hammerhead",
+    ]);
 
     const snsFiles = [
       "q1-circle-walk.png",
       "q2-red-brick.png",
       "q3-osanbashi.png",
+      "q4-yokohama-stadium.png",
+      "q5-nippon-maru.png",
+      "q6-hikawa-maru.png",
+      "q7-hammerhead.png",
     ];
     for (let i = 0; i < QUIZ_SPOTS.length; i++) {
       const q = QUIZ_SPOTS[i]!;
+      expect(q.number).toBe(i + 1);
       const lm = rawLandmarks.landmarks.find((l) => l.id === q.landmarkId);
       expect(lm, `Missing landmark ${q.landmarkId}`).toBeDefined();
 
@@ -65,7 +78,11 @@ describe("Yokohama quiz catalog, cropped assets, and initial framing", () => {
 
     expect(getNextQuizSpot("circle-walk").slug).toBe("red-brick");
     expect(getNextQuizSpot("red-brick").slug).toBe("osanbashi");
-    expect(getNextQuizSpot("osanbashi").slug).toBe("circle-walk");
+    expect(getNextQuizSpot("osanbashi").slug).toBe("yokohama-stadium");
+    expect(getNextQuizSpot("yokohama-stadium").slug).toBe("nippon-maru");
+    expect(getNextQuizSpot("nippon-maru").slug).toBe("hikawa-maru");
+    expect(getNextQuizSpot("hikawa-maru").slug).toBe("hammerhead");
+    expect(getNextQuizSpot("hammerhead").slug).toBe("circle-walk");
     expect(findQuizSpot("unknown")).toBeNull();
     expect(
       buildQuizShareUrl("https://small-yokohama.vercel.app/", "circle-walk", {
@@ -117,9 +134,43 @@ describe("Serverless quiz OGP page, event collector, and stats aggregator", () =
       >;
     }>("../../../api/quiz-page.js");
 
+    const forbiddenSpoilers: Record<string, string[]> = {
+      "circle-walk": ["新港サークルウォーク", "サークルウォーク"],
+      "red-brick": ["横浜赤レンガ倉庫", "赤レンガ"],
+      osanbashi: ["横浜港大さん橋", "大さん橋"],
+      "yokohama-stadium": ["横浜スタジアム", "横浜公園"],
+      "nippon-maru": ["日本丸", "ランドマーク"],
+      "hikawa-maru": ["氷川丸", "山下公園"],
+      hammerhead: ["横浜ハンマーヘッド", "ハンマーヘッド"],
+    };
+
     for (const q of QUIZ_SPOTS) {
       expect(quizPage.QUIZ_META[q.slug]?.ogImagePath).toBe(q.ogImagePath);
       expect(quizPage.QUIZ_META[q.slug]?.questionJa).toBe(q.questionJa);
+      expect(quizPage.QUIZ_META[q.slug]?.answerJa).toBe(q.answerJa);
+
+      const qHeaders = new Map<string, string>();
+      let qBody = "";
+      await quizPage(
+        { method: "GET", url: `/q/${q.slug}?src=x&post=q${q.number}` },
+        {
+          statusCode: 0,
+          setHeader(k: string, v: string) {
+            qHeaders.set(k.toLowerCase(), v);
+          },
+          end(s: string) {
+            qBody = s;
+          },
+        },
+      );
+      expect(qBody).toContain(`https://small-yokohama.vercel.app${q.ogImagePath}`);
+      expect(qBody).toContain(q.questionJa);
+      expect(qBody).toContain(`content="0;url=/?quiz=${q.slug}&amp;lang=ja&amp;src=x&amp;post=q${q.number}"`);
+      expect(qBody).not.toContain(q.answerJa);
+      for (const token of forbiddenSpoilers[q.slug] ?? []) {
+        expect(qBody, `OGP HTML for ${q.slug} leaked spoiler "${token}"`).not.toContain(token);
+      }
+      expect(qBody).not.toMatch(/<script\b/i);
     }
 
     const headers = new Map<string, string>();
@@ -159,7 +210,21 @@ describe("Serverless quiz OGP page, event collector, and stats aggregator", () =
     const eventHandler = loadCommonJs<{
       (req: unknown, res: unknown): Promise<void>;
       MAX_EVENT_BYTES: number;
+      parseAndValidateEvent: (raw: unknown) => Record<string, unknown> | null;
     }>("../../../api/event.js");
+
+    for (const q of QUIZ_SPOTS) {
+      const validated = eventHandler.parseAndValidateEvent({
+        event: "map_open",
+        sid: "session_abc123",
+        quiz: q.slug,
+        src: "x",
+        post: `q${q.number}`,
+        lang: "ja",
+        vp: "desktop",
+      });
+      expect(validated?.quiz).toBe(q.slug);
+    }
 
     const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
     const headers = new Map<string, string>();
@@ -298,8 +363,17 @@ describe("Serverless quiz OGP page, event collector, and stats aggregator", () =
       path.resolve(__dirname, "../../../tools/prepare-vercel-deploy.mjs"),
       "utf8",
     );
-    expect(deployScript).toContain('/q/:slug');
-    expect(deployScript).toContain('/api/quiz-page?slug=:slug');
-    expect(deployScript).toContain('/quiz/(.*)');
+    const launchKitDoc = fs.readFileSync(
+      path.resolve(__dirname, "../../../docs/quiz-launch-kit.md"),
+      "utf8",
+    );
+    expect(deployScript).toContain("/q/:slug");
+    expect(deployScript).toContain("/api/quiz-page?slug=:slug");
+    expect(deployScript).toContain("/quiz/(.*)");
+    for (const q of QUIZ_SPOTS) {
+      expect(deployScript).toContain(`og-${q.slug}.jpg`);
+      expect(launchKitDoc).toContain(`/q/${q.slug}`);
+      expect(launchKitDoc).toContain(`q${q.number}-${q.slug}.png`);
+    }
   });
 });

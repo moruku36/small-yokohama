@@ -172,7 +172,15 @@ function main() {
 
   const srcQuizDir = join(VIEWER_DIST_DIR, "quiz");
   const dstQuizDir = join(DEPLOY_DIR, "quiz");
-  for (const qImg of ["og-circle-walk.jpg", "og-red-brick.jpg", "og-osanbashi.jpg"]) {
+  for (const qImg of [
+    "og-circle-walk.jpg",
+    "og-red-brick.jpg",
+    "og-osanbashi.jpg",
+    "og-yokohama-stadium.jpg",
+    "og-nippon-maru.jpg",
+    "og-hikawa-maru.jpg",
+    "og-hammerhead.jpg",
+  ]) {
     const qSrc = join(srcQuizDir, qImg);
     if (!existsSync(qSrc)) {
       throw new Error(`Missing built quiz OGP asset ${qSrc}`);
