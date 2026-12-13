@@ -319,7 +319,7 @@ const JA: I18nDict = {
   },
   selectedEyebrow: "選択中",
   placesGroups: {
-    quiz: "この横浜、どこだ？（3問）",
+    quiz: "この横浜、どこだ？（7問）",
     landmarks: "名所・ランドマーク",
     stations: "主要駅",
     corporate: "企業本社・文化・図書館",
@@ -517,7 +517,7 @@ const EN: I18nDict = {
   },
   selectedEyebrow: "Selected",
   placesGroups: {
-    quiz: "Where in Yokohama? (3 Quizzes)",
+    quiz: "Where in Yokohama? (7 Quizzes)",
     landmarks: "Landmarks",
     stations: "Stations",
     corporate: "Corporate HQs & Culture",

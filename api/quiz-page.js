@@ -29,6 +29,42 @@ const QUIZ_META = {
     answerJa: "横浜港大さん橋国際客船ターミナル",
     answerEn: "Osanbashi International Passenger Terminal",
   },
+  "yokohama-stadium": {
+    slug: "yokohama-stadium",
+    number: 4,
+    ogImagePath: "/quiz/og-yokohama-stadium.jpg",
+    questionJa: "街の真ん中にぽっかり開いた、この丸い緑の野球場はどこでしょう？",
+    questionEn: "Where in central Yokohama is this circular green ballpark?",
+    answerJa: "横浜スタジアム（横浜公園）",
+    answerEn: "Yokohama Stadium (Yokohama Park)",
+  },
+  "nippon-maru": {
+    slug: "nippon-maru",
+    number: 5,
+    ogImagePath: "/quiz/og-nippon-maru.jpg",
+    questionJa: "石造りのドックに浮かぶ白い帆船、横浜のどこでしょう？",
+    questionEn: "Where in Yokohama is this white tall ship moored in a stone dock?",
+    answerJa: "帆船日本丸・日本丸メモリアルパーク",
+    answerEn: "Sail Training Ship Nippon Maru",
+  },
+  "hikawa-maru": {
+    slug: "hikawa-maru",
+    number: 6,
+    ogImagePath: "/quiz/og-hikawa-maru.jpg",
+    questionJa: "海沿いの公園の目の前に係留されたこの歴史ある客船、どこでしょう？",
+    questionEn: "Which historic ocean liner is moored beside this Yokohama waterfront park?",
+    answerJa: "日本郵船氷川丸（山下公園）",
+    answerEn: "NYK Hikawa Maru (Yamashita Park)",
+  },
+  hammerhead: {
+    slug: "hammerhead",
+    number: 7,
+    ogImagePath: "/quiz/og-hammerhead.jpg",
+    questionJa: "埠頭の角に立つ赤い大型クレーン、横浜のどこでしょう？",
+    questionEn: "Where on the Yokohama waterfront does this historic red pier crane stand?",
+    answerJa: "横浜ハンマーヘッド・50tクレーン",
+    answerEn: "Yokohama Hammerhead & 50-Ton Crane",
+  },
 };
 
 function escapeHtml(text) {
@@ -125,7 +161,7 @@ async function handler(req, res) {
     : `この横浜、どこだ？ Q${meta.number}「${question}」`;
   const ogDesc = isEn
     ? "Tap to reveal the spot on an illustrated miniature map of Yokohama with live harbor ships and buses."
-    : "タップすると答えの場所がミニチュア地図で動き出します。赤レンガや港の船までそのまま散歩できます。";
+    : "タップすると答えの場所がミニチュア地図で動き出します。横浜の街並みや港の船までそのまま散歩できます。";
   const canonicalUrl = `${SITE_ORIGIN}/q/${slug}`;
   const ogImageUrl = `${SITE_ORIGIN}${meta.ogImagePath}`;
 

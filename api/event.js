@@ -8,7 +8,16 @@ const ALLOWED_EVENTS = new Set([
   "explore_tap",
 ]);
 
-const ALLOWED_QUIZ_SLUGS = new Set(["none", "circle-walk", "red-brick", "osanbashi"]);
+const ALLOWED_QUIZ_SLUGS = new Set([
+  "none",
+  "circle-walk",
+  "red-brick",
+  "osanbashi",
+  "yokohama-stadium",
+  "nippon-maru",
+  "hikawa-maru",
+  "hammerhead",
+]);
 const ALLOWED_TARGET_KINDS = new Set([
   "landmark",
   "poi",
