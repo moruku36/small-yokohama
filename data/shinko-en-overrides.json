@@ -1,0 +1,776 @@
+{
+  "demotedLandmarkIds": [
+    "osm-node-11062734962",
+    "osm-node-11062734998",
+    "osm-node-11341098150",
+    "osm-node-11436145977",
+    "osm-node-13189922570",
+    "osm-node-13189922585",
+    "osm-node-13189922591",
+    "osm-node-14184748104",
+    "osm-node-281755076",
+    "osm-node-281755081",
+    "osm-node-7756460484"
+  ],
+  "promotedLandmarks": [
+    {
+      "id": "osm-bldg-84838285",
+      "featureId": 2,
+      "nameJa": "象の鼻テラス",
+      "nameEn": "Zou-no-Hana Terrace",
+      "category": "landmark",
+      "lon": 139.64315529,
+      "lat": 35.44964803,
+      "elevationM": 11,
+      "descriptionJa": "象の鼻パーク内に建つアート＆カフェ拠点。",
+      "descriptionEn": "Waterfront art space and harborfront cafe in Zou-no-Hana Park.",
+      "sourceKind": "osm-odbl",
+      "tier": 1,
+      "googleMapsUrl": "https://www.google.com/maps/search/?api=1&query=%E8%B1%A1%E3%81%AE%E9%BC%BB%E3%83%86%E3%83%A9%E3%82%B9%20%E6%A8%AA%E6%B5%9C"
+    },
+    {
+      "id": "osm-park-995995788",
+      "featureId": 2,
+      "nameJa": "ハンマーヘッドパーク",
+      "nameEn": "Hammerhead Park",
+      "category": "park",
+      "lon": 139.64237809999997,
+      "lat": 35.4569522,
+      "elevationM": 2.2,
+      "descriptionJa": "新港ふ頭先端の海辺の芝生広場と散策プロムナード。",
+      "descriptionEn": "Lawn park and waterside promenade wrapping the tip of Shinko Pier.",
+      "sourceKind": "osm-odbl",
+      "tier": 1,
+      "googleMapsUrl": "https://www.google.com/maps/search/?api=1&query=%E3%83%8F%E3%83%B3%E3%83%9E%E3%83%BC%E3%83%98%E3%83%83%E3%83%89%E3%83%91%E3%83%BC%E3%82%AF%20%E6%A8%AA%E6%B5%9C"
+    },
+    {
+      "id": "osm-way-25944247",
+      "featureId": 2,
+      "nameJa": "萬國橋",
+      "nameEn": "Bankokubashi Bridge",
+      "category": "bridge",
+      "lon": 139.6390157,
+      "lat": 35.4518807,
+      "elevationM": 6.9,
+      "descriptionJa": "みなとみらいと馬車道・関内を結ぶ1940年架設の歴史的アーチ橋。",
+      "descriptionEn": "Historic 1940 concrete arch bridge linking Minato Mirai and Bashamichi.",
+      "sourceKind": "osm-odbl",
+      "tier": 1,
+      "googleMapsUrl": "https://www.google.com/maps/search/?api=1&query=%E8%90%AC%E5%9C%8B%E6%A9%8B%20%E6%A8%AA%E6%B5%9C"
+    }
+  ],
+  "landmarkOverrides": {
+    "osm-bldg-72666337": {
+      "nameEn": "JICA Yokohama International Center",
+      "descriptionJa": "横浜新港地区の国際協力拠点 (高さ 11m)",
+      "descriptionEn": "International cooperation center in Shinko (11.0 m)."
+    }
+  },
+  "poiOverrides": {
+    "osm-bldg-1104384062": {
+      "nameEn": "Yokohama Shinko Government Building"
+    },
+    "osm-bldg-1533146860": {
+      "nameEn": "Kanagawa Prefectural Police HQ"
+    },
+    "osm-bldg-222976037": {
+      "nameEn": "Bashamichi Otsu Building",
+      "descriptionEn": "13.0m · 4F · Naka-ku, Yokohama, Kanagawa 4-chome 43"
+    },
+    "osm-bldg-319351391": {
+      "descriptionEn": "hotel · 105.0m · 25F · Nishi-ku, Yokohama, Kanagawa 2-chome 3-7"
+    },
+    "osm-bldg-526177069": {
+      "nameEn": "Anniversaire Minato Mirai Yokohama"
+    },
+    "osm-bldg-57932445": {
+      "descriptionEn": "hotel · 140.0m · 31F · Nishi-ku, Yokohama, Kanagawa 1-chome 1-1"
+    },
+    "osm-bldg-57932446": {
+      "nameEn": "Pacifico Yokohama Conference Center"
+    },
+    "osm-bldg-72665070": {
+      "descriptionEn": "retail · 22.8m · 6F · Naka-ku, Yokohama, Kanagawa 221"
+    },
+    "osm-bldg-72665072": {
+      "nameEn": "Shinko-cho Police Box",
+      "descriptionEn": "11.0m · Naka-ku, Yokohama, Kanagawa"
+    },
+    "osm-bldg-72666337": {
+      "nameEn": "JICA Yokohama International Center"
+    },
+    "osm-bldg-72970880": {
+      "descriptionEn": "public · 19.0m · 5F · Naka-ku, Yokohama, Kanagawa 2-chome 34"
+    },
+    "osm-bldg-72998296": {
+      "descriptionEn": "warehouse · 20.0m · Naka-ku, Yokohama, Kanagawa Shinko 1-chome 1"
+    },
+    "osm-bldg-79044175": {
+      "nameEn": "Bankokubashi Conference Center"
+    },
+    "osm-bldg-79081767": {
+      "nameEn": "Yokohama Customs Honkan Annex"
+    },
+    "osm-bldg-795877805": {
+      "nameEn": "Former Bank of Yokohama Head Office Annex"
+    },
+    "osm-bldg-84830300": {
+      "nameEn": "Osanbashi Pier Building"
+    },
+    "osm-bldg-84838285": {
+      "nameEn": "Zou-no-Hana Terrace"
+    },
+    "osm-bldg-86199486": {
+      "nameEn": "Yokohama Customs Surveillance Annex"
+    },
+    "osm-bldg-86595240": {
+      "nameEn": "JA Group Kanagawa Building",
+      "descriptionEn": "commercial · 45.0m · 9F · Naka-ku, Yokohama, Kanagawa 1-chome 22"
+    },
+    "osm-bldg-86595251": {
+      "nameEn": "Kaiji Building",
+      "descriptionEn": "26.6m · 7F · Naka-ku, Yokohama, Kanagawa 1-chome 3"
+    },
+    "osm-bldg-88383441": {
+      "descriptionEn": "public · 23.0m · 4F · Naka-ku, Yokohama, Kanagawa 5-chome 60"
+    },
+    "osm-bldg-88384638": {
+      "nameEn": "Chaleur Kaigan-dori"
+    },
+    "osm-bldg-88384698": {
+      "nameEn": "Sompo Japan Yokohama Bashamichi Bldg",
+      "descriptionEn": "39.0m · 10F · Naka-ku, Yokohama, Kanagawa 4-chome 55"
+    },
+    "osm-bldg-88530069": {
+      "nameEn": "A-Place Bashamichi"
+    },
+    "osm-bldg-88530126": {
+      "nameEn": "Asahi Life Yokohama Honcho Building"
+    },
+    "osm-bldg-88530147": {
+      "nameEn": "Kokusai Bashamichi Building"
+    },
+    "osm-bldg-88530166": {
+      "descriptionEn": "11.0m · 3F · Naka-ku, Yokohama, Kanagawa Honcho 4-chome 44"
+    },
+    "osm-bldg-88532269": {
+      "descriptionEn": "11.0m · Naka-ku, Yokohama, Kanagawa Honcho 3-chome 33"
+    },
+    "osm-bldg-88532274": {
+      "nameEn": "Yokohama Bankers Association",
+      "descriptionEn": "15.2m · 4F · Naka-ku, Yokohama, Kanagawa 3-chome 28"
+    },
+    "osm-bldg-88532278": {
+      "nameEn": "Kanagawa Prefectural Government New Bldg",
+      "descriptionEn": "63.0m · 15F · Naka-ku, Yokohama, Kanagawa 1-chome 3"
+    },
+    "osm-bldg-88532279": {
+      "nameEn": "Kanagawa Prefectural Government West Bldg",
+      "descriptionEn": "49.0m · 10F · Naka-ku, Yokohama, Kanagawa 2-chome 12"
+    },
+    "osm-bldg-904446133": {
+      "nameEn": "Former Kanagawa Industrial Association Hall"
+    },
+    "osm-bldg-905909671": {
+      "nameEn": "Bankokubashi Building Restored Facade"
+    },
+    "osm-bldg-905909672": {
+      "descriptionEn": "hotel · 135.0m · 37F · Naka-ku, Yokohama, Kanagawa 5-chome 253"
+    },
+    "osm-bldg-905909686": {
+      "nameEn": "Notre Dame Yokohama Minato Mirai",
+      "descriptionEn": "31.0m · 6F · Naka-ku, Yokohama, Kanagawa 6-chome 101"
+    },
+    "osm-bldg-910498069": {
+      "nameEn": "Yokohama Island Tower",
+      "descriptionEn": "office · 119.0m · 29F · Naka-ku, Yokohama, Kanagawa 6-chome 501"
+    },
+    "osm-bldg-933203695": {
+      "descriptionEn": "42.0m · Naka-ku, Yokohama, Kanagawa 2-chome 11"
+    },
+    "osm-node-1007090784": {
+      "nameEn": "Hanabishi"
+    },
+    "osm-node-10216212095": {
+      "nameEn": "Former Fuji Bank Yokohama Branch"
+    },
+    "osm-node-10271365974": {
+      "descriptionEn": "Naka-ku, Yokohama, Kanagawa 221"
+    },
+    "osm-node-11062734962": {
+      "nameEn": "Trattoria Etnamare (World Porters)"
+    },
+    "osm-node-11062734963": {
+      "nameEn": "UWS Aquarium Under Water Space"
+    },
+    "osm-node-11062734964": {
+      "nameEn": "Goodies Yokohama"
+    },
+    "osm-node-11062734995": {
+      "nameEn": "Yokohama Port 150th Monument"
+    },
+    "osm-node-11062734996": {
+      "nameEn": "Rara Monument (Empress Kojun Verse)"
+    },
+    "osm-node-11062734997": {
+      "nameEn": "Kamakura Beniya Kurumicco Factory"
+    },
+    "osm-node-11062734998": {
+      "nameEn": "Ariake Harbor Studio (Yokohama Hammerhead)"
+    },
+    "osm-node-11256159861": {
+      "nameEn": "Yokohama City Hall North Plaza"
+    },
+    "osm-node-11258308179": {
+      "nameEn": "Kokusai Bridge / Cup Noodles Museum"
+    },
+    "osm-node-11341098150": {
+      "nameEn": "InterContinental Yokohama Pier 8"
+    },
+    "osm-node-11436145956": {
+      "nameEn": "Marine & Walk Yokohama"
+    },
+    "osm-node-11889136522": {
+      "descriptionEn": "Naka-ku, Yokohama, Kanagawa 2-chome 141"
+    },
+    "osm-node-12686009925": {
+      "nameEn": "Lovely Cleaning Bashamichi"
+    },
+    "osm-node-12691136267": {
+      "nameEn": "Anitouch Minato Mirai"
+    },
+    "osm-node-1271628875": {
+      "nameEn": "Bashamichi Station"
+    },
+    "osm-node-1271628892": {
+      "descriptionEn": "Naka-ku, Yokohama, Kanagawa Honcho 4-chome 40"
+    },
+    "osm-node-12730309322": {
+      "nameEn": "Anitouch"
+    },
+    "osm-node-13189922570": {
+      "nameEn": "Baybike #104 Cup Noodles Museum Park",
+      "descriptionEn": "Kanagawa, Japan (OpenStreetMap)"
+    },
+    "osm-node-13189922585": {
+      "nameEn": "Baybike #046 Osanbashi International Terminal",
+      "descriptionEn": "Kanagawa, Japan (OpenStreetMap)"
+    },
+    "osm-node-13189922588": {
+      "nameEn": "Baybike #041 Kanagawa Gov. West Bldg",
+      "descriptionEn": "Kanagawa, Japan (OpenStreetMap)"
+    },
+    "osm-node-13189922590": {
+      "nameEn": "Baybike #012 Bashamichi Station",
+      "descriptionEn": "Kanagawa, Japan (OpenStreetMap)"
+    },
+    "osm-node-13189922591": {
+      "nameEn": "Baybike #010 Yokohama Red Brick Warehouse",
+      "descriptionEn": "Kanagawa, Japan (OpenStreetMap)"
+    },
+    "osm-node-13380431601": {
+      "nameEn": "Tully's Coffee Bashamichi Station",
+      "descriptionEn": "Naka-ku, Yokohama, Kanagawa Honcho 5-49"
+    },
+    "osm-node-13704134084": {
+      "nameEn": "CoCo Ichibanya Honcho"
+    },
+    "osm-node-13704134085": {
+      "nameEn": "Yudetaro / Motsujiro Kannai Honcho"
+    },
+    "osm-node-13704134086": {
+      "nameEn": "Haiichi Shokudo"
+    },
+    "osm-node-13704134087": {
+      "nameEn": "Izayoi"
+    },
+    "osm-node-13704134088": {
+      "nameEn": "Nisho-an"
+    },
+    "osm-node-13704134089": {
+      "nameEn": "Ikkakuya Kannai"
+    },
+    "osm-node-13722831025": {
+      "nameEn": "Baybike #055 Marine & Walk Yokohama",
+      "descriptionEn": "Kanagawa, Japan (OpenStreetMap)"
+    },
+    "osm-node-13855676577": {
+      "nameEn": "Yakitori Asahi Bashamichi"
+    },
+    "osm-node-13855676578": {
+      "nameEn": "Yakitori Ganso Hamaichiban"
+    },
+    "osm-node-14132510983": {
+      "nameEn": "NOODLES BAZAAR (World Noodles Road)"
+    },
+    "osm-node-14132510988": {
+      "nameEn": "My CupNoodles Factory"
+    },
+    "osm-node-14132510998": {
+      "nameEn": "Kumasan Castella"
+    },
+    "osm-node-14184748102": {
+      "nameEn": "Wanwan House"
+    },
+    "osm-node-14184748104": {
+      "nameEn": "JICA Yokohama"
+    },
+    "osm-node-1420815785": {
+      "nameEn": "Shoko Chukin Bank Yokohama Branch"
+    },
+    "osm-node-1420815983": {
+      "nameEn": "JICA Yokohama International Center"
+    },
+    "osm-node-1420822813": {
+      "descriptionEn": "Naka-ku, Yokohama, Kanagawa Kaigan-dori 3-chome 9"
+    },
+    "osm-node-1420823519": {
+      "nameEn": "Yokohama Probation Office"
+    },
+    "osm-node-1420823660": {
+      "nameEn": "Yokohama District Legal Affairs Bureau"
+    },
+    "osm-node-1420823747": {
+      "nameEn": "Yokohama Marine Accident Tribunal"
+    },
+    "osm-node-1420823752": {
+      "nameEn": "Yokohama Marine Inquiry Agency"
+    },
+    "osm-node-1420825551": {
+      "nameEn": "Yokohama Plant Protection Station"
+    },
+    "osm-node-1420825556": {
+      "nameEn": "Yokohama Quarantine Station",
+      "descriptionEn": "Naka-ku, Yokohama, Kanagawa Kaigan-dori 1-1 (Yokohama Port Joint Gov. Bldg No. 2)"
+    },
+    "osm-node-1420825563": {
+      "nameEn": "Yokohama Coast Guard Office",
+      "descriptionEn": "Naka-ku, Yokohama, Kanagawa Shinko 1-2-2"
+    },
+    "osm-node-1420825622": {
+      "nameEn": "Yokohama Customs (Queen's Tower)"
+    },
+    "osm-node-1420825667": {
+      "nameEn": "Yokohama Port Bldg No. 2 Post Office",
+      "descriptionEn": "Naka-ku, Yokohama, Kanagawa Kitanaka-dori 5-57"
+    },
+    "osm-node-1420825746": {
+      "nameEn": "Yokohama Defense Facilities Office"
+    },
+    "osm-node-1420830115": {
+      "nameEn": "Kanagawa Labor Bureau"
+    },
+    "osm-node-1420830129": {
+      "nameEn": "Yokohama South Labor Standards Office"
+    },
+    "osm-node-1420831054": {
+      "nameEn": "Customs Training Institute Yokohama",
+      "descriptionEn": "Naka-ku, Yokohama, Kanagawa Kaigan-dori 1-1"
+    },
+    "osm-node-1420831159": {
+      "nameEn": "3rd Regional Coast Guard HQ"
+    },
+    "osm-node-1420831169": {
+      "nameEn": "Yokohama Maritime Disaster Base",
+      "descriptionEn": "Naka-ku, Yokohama, Kanagawa Shinko 1-2-1 (Yokohama Maritime Disaster Base)"
+    },
+    "osm-node-1420831176": {
+      "nameEn": "3rd Regional Coast Guard Yokohama Office",
+      "descriptionEn": "Naka-ku, Yokohama, Kanagawa Shinko 1-2-1 (Yokohama Maritime Disaster Base)"
+    },
+    "osm-node-1420831195": {
+      "nameEn": "Coast Guard Communications Center"
+    },
+    "osm-node-1420831199": {
+      "nameEn": "Coast Guard Aircraft Maintenance Center",
+      "descriptionEn": "Naka-ku, Yokohama, Kanagawa Shinko 1-2-1"
+    },
+    "osm-node-1420832350": {
+      "nameEn": "National Institute for Sea Training"
+    },
+    "osm-node-1420833401": {
+      "nameEn": "FAMIC Yokohama Center"
+    },
+    "osm-node-1420833561": {
+      "nameEn": "UR Urban Renaissance Agency"
+    },
+    "osm-node-1420833854": {
+      "nameEn": "JRTT Railway & Transport Agency"
+    },
+    "osm-node-1420834080": {
+      "nameEn": "MLIT Kanto Port & Airport Office"
+    },
+    "osm-node-1420834126": {
+      "nameEn": "METI Kanto Yokohama Trade Office"
+    },
+    "osm-node-1420834127": {
+      "nameEn": "Kanto Mariners Labor Commission"
+    },
+    "osm-node-1420834129": {
+      "nameEn": "Kanto Finance Bureau Yokohama Office"
+    },
+    "osm-node-1420834134": {
+      "nameEn": "MAFF Kanagawa Agricultural Office"
+    },
+    "osm-node-1420834144": {
+      "nameEn": "Kanto District Transport Bureau"
+    },
+    "osm-node-14296626472": {
+      "nameEn": "Kokawa Clinic"
+    },
+    "osm-node-1710654119": {
+      "nameEn": "Minato-an",
+      "descriptionEn": "Naka-ku, Yokohama, Kanagawa 2-chome 55"
+    },
+    "osm-node-1710654150": {
+      "nameEn": "Yonezawa Dental Clinic"
+    },
+    "osm-node-1710654155": {
+      "nameEn": "Seibundo Bookstore"
+    },
+    "osm-node-1734796342": {
+      "descriptionEn": "Naka-ku, Yokohama, Kanagawa 3-chome 33"
+    },
+    "osm-node-1948947420": {
+      "descriptionEn": "Naka-ku, Yokohama, Kanagawa Shinko 2-chome 21"
+    },
+    "osm-node-2190817948": {
+      "nameEn": "Historic Horse Drinking Trough"
+    },
+    "osm-node-2206327026": {
+      "nameEn": "Gyunabe"
+    },
+    "osm-node-2206327329": {
+      "nameEn": "Kaigan-dori Fugatei Kitchen"
+    },
+    "osm-node-2206327654": {
+      "nameEn": "Nakamuraya"
+    },
+    "osm-node-2206332577": {
+      "nameEn": "Bashamichi Station Exit 6"
+    },
+    "osm-node-2206335923": {
+      "nameEn": "Bashamichi Station Exit 5"
+    },
+    "osm-node-2206336951": {
+      "nameEn": "Bashamichi Station Exit 7"
+    },
+    "osm-node-2253826100": {
+      "nameEn": "Family (Public Sculpture)"
+    },
+    "osm-node-2253842049": {
+      "nameEn": "Seasonal Wind Song (Sculpture)"
+    },
+    "osm-node-2282726340": {
+      "nameEn": "Yokohama World Porters"
+    },
+    "osm-node-2282729894": {
+      "nameEn": "Prefectural Office Entrance (Drop-off)"
+    },
+    "osm-node-2299117932": {
+      "nameEn": "Bankokubashi / World Porters"
+    },
+    "osm-node-2299201308": {
+      "nameEn": "Bashamichi Station Exit 3"
+    },
+    "osm-node-2319144951": {
+      "nameEn": "Ranputei"
+    },
+    "osm-node-2319145417": {
+      "descriptionEn": "Naka-ku, Yokohama, Kanagawa 3-chome 271"
+    },
+    "osm-node-2319146260": {
+      "nameEn": "Bashamichi Internal Medicine Clinic"
+    },
+    "osm-node-2319148112": {
+      "nameEn": "Heiwa Plaza Hotel"
+    },
+    "osm-node-2319185077": {
+      "nameEn": "Kinko's"
+    },
+    "osm-node-2319194900": {
+      "nameEn": "Fukuhisa"
+    },
+    "osm-node-2733172750": {
+      "nameEn": "bills Yokohama Red Brick"
+    },
+    "osm-node-281755178": {
+      "nameEn": "Kokusai Bridge"
+    },
+    "osm-node-283626891": {
+      "nameEn": "Kaigan-dori 4-chome"
+    },
+    "osm-node-292233377": {
+      "nameEn": "Honcho 2-chome"
+    },
+    "osm-node-292233378": {
+      "nameEn": "Kaigan-dori 2-chome"
+    },
+    "osm-node-292233503": {
+      "nameEn": "Kaigan-dori 3-chome"
+    },
+    "osm-node-292233751": {
+      "nameEn": "Police Headquarters"
+    },
+    "osm-node-292233755": {
+      "nameEn": "Minaminaka-dori 3-chome"
+    },
+    "osm-node-3203163500": {
+      "descriptionEn": "Naka-ku, Yokohama, Kanagawa Shinko 1-chome 12"
+    },
+    "osm-node-3289232775": {
+      "descriptionEn": "Naka-ku, Yokohama, Kanagawa Kaigan-dori 5-chome 252"
+    },
+    "osm-node-3580095192": {
+      "nameEn": "Zou-no-Hana Park",
+      "descriptionEn": "Zou-no-Hana Park and Osanbashi Terminal visitor map boards"
+    },
+    "osm-node-3698635284": {
+      "descriptionEn": "Nishi-ku, Yokohama, Kanagawa Minato Mirai 2-chome 38"
+    },
+    "osm-node-3903861257": {
+      "nameEn": "Yokohama Motomachi Doria",
+      "descriptionEn": "Naka-ku, Yokohama, Kanagawa Shinko 2-chome 21"
+    },
+    "osm-node-4358277831": {
+      "descriptionEn": "Naka-ku, Yokohama, Kanagawa Shinko 2-chome 21"
+    },
+    "osm-node-4358277832": {
+      "nameEn": "Roast Beef Hoshi",
+      "descriptionEn": "Naka-ku, Yokohama, Kanagawa Shinko 2-chome 21"
+    },
+    "osm-node-4405323590": {
+      "nameEn": "Anchor Ground",
+      "descriptionEn": "Naka-ku, Yokohama, Kanagawa Kaigan-dori 5-chome 252"
+    },
+    "osm-node-5153192401": {
+      "nameEn": "Bashamichi Station Exit 2b"
+    },
+    "osm-node-5153192403": {
+      "nameEn": "Bashamichi Station Exit 2a"
+    },
+    "osm-node-5156838307": {
+      "nameEn": "Yokohama Exchange Company Monument"
+    },
+    "osm-node-5529595858": {
+      "descriptionEn": "Naka-ku, Yokohama, Kanagawa 221"
+    },
+    "osm-node-5845565446": {
+      "descriptionEn": "Naka-ku, Yokohama 2-chome 21"
+    },
+    "osm-node-5891986785": {
+      "nameEn": "Seria (Yokohama World Porters)"
+    },
+    "osm-node-5911891096": {
+      "nameEn": "Yakiniku Carnival"
+    },
+    "osm-node-5952821765": {
+      "descriptionEn": "Naka-ku, Yokohama, Kanagawa 1-chome 31"
+    },
+    "osm-node-5952821766": {
+      "descriptionEn": "Naka-ku, Yokohama, Kanagawa 1-chome 31"
+    },
+    "osm-node-6247274587": {
+      "nameEn": "Hishiwa"
+    },
+    "osm-node-6316231487": {
+      "nameEn": "Marble"
+    },
+    "osm-node-6316461488": {
+      "nameEn": "Hamaya"
+    },
+    "osm-node-6356650186": {
+      "nameEn": "Susukino Nakamuraya",
+      "descriptionEn": "Kaigan-dori 4-22"
+    },
+    "osm-node-6356654885": {
+      "descriptionEn": "Kaigan-dori 4-23-1"
+    },
+    "osm-node-6714906856": {
+      "nameEn": "Manyo Club Minato Mirai Parking"
+    },
+    "osm-node-7444195627": {
+      "nameEn": "YCC Yokohama Creative City Center"
+    },
+    "osm-node-7727455082": {
+      "descriptionEn": "Yokohama, Kanagawa Marine & Walk Yokohama Seaside 2F"
+    },
+    "osm-node-8189681450": {
+      "descriptionEn": "Naka-ku, Yokohama, Kanagawa 5572"
+    },
+    "osm-node-8189695197": {
+      "nameEn": "Hakata Tempura Takao Bashamichi",
+      "descriptionEn": "Naka-ku, Yokohama, Kanagawa 5572"
+    },
+    "osm-node-8189715553": {
+      "descriptionEn": "Naka-ku, Yokohama, Kanagawa 5572"
+    },
+    "osm-node-8415500669": {
+      "nameEn": "Bashamichi Station Exit 2a'"
+    },
+    "osm-node-8454385422": {
+      "nameEn": "Bashamichi Station Exit 1b"
+    },
+    "osm-node-8454385451": {
+      "nameEn": "Bashamichi Underground Parking"
+    },
+    "osm-node-862945911": {
+      "descriptionEn": "Naka-ku, Yokohama, Kanagawa 221"
+    },
+    "osm-node-8650307703": {
+      "nameEn": "Unga Park"
+    },
+    "osm-node-8650307704": {
+      "nameEn": "Sakuragicho"
+    },
+    "osm-node-866545941": {
+      "nameEn": "Red Brick Warehouse / Marine & Walk"
+    },
+    "osm-node-918139420": {
+      "nameEn": "Bishoku Maimon Yokohama"
+    },
+    "osm-node-9196914799": {
+      "nameEn": "Hammerhead Crane (Industrial Heritage)"
+    },
+    "osm-node-9660320309": {
+      "nameEn": "Former Yokohama Specie Bank (Kanagawa Museum)"
+    },
+    "osm-node-984963390": {
+      "nameEn": "Osanbashi Passenger Terminal"
+    },
+    "osm-node-985074546": {
+      "descriptionEn": "Naka-ku, Yokohama, Kanagawa Kaigan-dori 1-chome"
+    },
+    "osm-node-989912029": {
+      "nameEn": "Osanbashi Port Clinic"
+    },
+    "osm-park-36073768": {
+      "nameEn": "Unga Park"
+    },
+    "osm-park-410778230": {
+      "nameEn": "Kitanaka-dori North Park No. 3"
+    },
+    "osm-park-410778231": {
+      "nameEn": "Kitanaka-dori North Park No. 2"
+    },
+    "osm-park-498025391": {
+      "nameEn": "Kujira-no-Senaka Rooftop Deck"
+    },
+    "osm-park-995995788": {
+      "nameEn": "Hammerhead Park"
+    },
+    "osm-pier-1206784218": {
+      "nameEn": "Pier Aka-Renga"
+    },
+    "osm-rel-bldg-11066652": {
+      "descriptionEn": "retail · 19.0m · 5F · Naka-ku, Yokohama, Kanagawa 2-chome 141"
+    },
+    "osm-rel-bldg-12432999": {
+      "descriptionEn": "government · 51.0m · Naka-ku, Yokohama, Kanagawa 11"
+    },
+    "osm-way-1222716464": {
+      "nameEn": "Hammerhead Walk"
+    },
+    "osm-way-1544749136": {
+      "nameEn": "Port Bridge No. 3"
+    },
+    "osm-way-25944247": {
+      "nameEn": "Bankokubashi Bridge"
+    },
+    "osm-way-410778232": {
+      "nameEn": "Waterfront Promenade"
+    },
+    "osm-way-72666339": {
+      "descriptionEn": "Four-span continuous loop truss bridge (1999 JSCE Tanaka Award)"
+    },
+    "osm-way-895082443": {
+      "nameEn": "Megami Bridge (Goddess Bridge)"
+    },
+    "osm-way-906224447": {
+      "nameEn": "Rekishi Hiroba (History Plaza)"
+    },
+    "osm-way-911168543": {
+      "nameEn": "Queen Mall Bridge"
+    }
+  },
+  "featureOverrides": {
+    "101": {
+      "nameEn": "Pacifico Yokohama Conference Center"
+    },
+    "104": {
+      "nameEn": "Shinko-cho Police Box"
+    },
+    "116": {
+      "nameEn": "Bankokubashi Conference Center"
+    },
+    "120": {
+      "nameEn": "Yokohama Customs Honkan Annex"
+    },
+    "121": {
+      "nameEn": "Osanbashi Pier Building"
+    },
+    "122": {
+      "nameEn": "Zou-no-Hana Terrace"
+    },
+    "126": {
+      "nameEn": "Yokohama Customs Surveillance Annex"
+    },
+    "128": {
+      "nameEn": "JA Group Kanagawa Building"
+    },
+    "129": {
+      "nameEn": "Kaiji Building"
+    },
+    "147": {
+      "nameEn": "Chaleur Kaigan-dori"
+    },
+    "160": {
+      "nameEn": "Sompo Japan Yokohama Bashamichi Bldg"
+    },
+    "167": {
+      "nameEn": "A-Place Bashamichi"
+    },
+    "181": {
+      "nameEn": "Asahi Life Yokohama Honcho Building"
+    },
+    "189": {
+      "nameEn": "Kokusai Bashamichi Building"
+    },
+    "205": {
+      "nameEn": "Yokohama Bankers Association"
+    },
+    "208": {
+      "nameEn": "Kanagawa Prefectural Government New Bldg"
+    },
+    "209": {
+      "nameEn": "Kanagawa Prefectural Government West Bldg"
+    },
+    "233": {
+      "nameEn": "Bashamichi Otsu Building"
+    },
+    "272": {
+      "nameEn": "Anniversaire Minato Mirai Yokohama"
+    },
+    "280": {
+      "nameEn": "Former Bank of Yokohama Head Office Annex"
+    },
+    "305": {
+      "nameEn": "Former Kanagawa Industrial Association Hall"
+    },
+    "314": {
+      "nameEn": "Bankokubashi Building Restored Facade"
+    },
+    "320": {
+      "nameEn": "Notre Dame Yokohama Minato Mirai"
+    },
+    "328": {
+      "nameEn": "Yokohama Island Tower"
+    },
+    "366": {
+      "nameEn": "Yokohama Shinko Government Building"
+    },
+    "371": {
+      "nameEn": "Kanagawa Prefectural Police HQ"
+    }
+  }
+}

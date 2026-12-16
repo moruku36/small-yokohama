@@ -1930,7 +1930,7 @@ function main() {
   const trafficPath = path.join(releaseDir, "fixtures", "ambient-traffic.json");
   const pedsPath = path.join(releaseDir, "fixtures", "pedestrians.json");
   const previewPng = decodePngRgba(
-    fs.readFileSync(path.join(rootDir, "docs", "images", "full-yokohama-23tiles-preview.png")),
+    fs.readFileSync(path.join(rootDir, "docs", "images", "full-yokohama-24tiles-preview.png")),
   );
   const scaleToPreview = previewPng.width / cam.imageWidthPx;
 

@@ -8,9 +8,9 @@
 
 ## 横浜臨海部のパノラマ
 
-![横浜臨海部を描いた全23タイルの結合パノラマ](docs/images/full-yokohama-23tiles-preview.png)
+![横浜臨海部を描いた全24タイルの結合パノラマ](docs/images/full-yokohama-24tiles-preview.png)
 
-*23枚のイラストをつないだ15,488 × 5,888 pxのパノラマです。[制作ガイド](docs/project-guide.ja.md)で、地区ごとの拡大画像や継ぎ目の検証結果を見られます。*
+*24枚のイラストをつないだ15,488 × 5,888 pxのパノラマです。[制作ガイド](docs/project-guide.ja.md)で、地区ごとの拡大画像や継ぎ目の検証結果を見られます。*
 
 ## 地図でできること
 

@@ -82,135 +82,6 @@ function downsample2xNearestRgba(
   return { width: dstW, height: dstH, data: dst };
 }
 
-function createOutOfScopeCornerTile(
-  pilotCamera: CameraManifest,
-  col: number,
-  row: number,
-  westTileIllus: Uint8Array,
-  westTilePlain: Uint8Array,
-  southTileIllus: Uint8Array,
-  southTilePlain: Uint8Array,
-): {
-  illus: Uint8Array;
-  plain: Uint8Array;
-  halfDepth: Uint8Array;
-  halfId: Uint8Array;
-  halfRoad: Uint8Array;
-} {
-  const { tileSizePx, overlapPx } = pilotCamera.workingGrid;
-  const stridePx = tileSizePx - overlapPx;
-  const nPixels = tileSizePx * tileSizePx;
-  const illus = new Uint8Array(nPixels * 4);
-  const plain = new Uint8Array(nPixels * 4);
-  const depthRgba = new Uint8Array(nPixels * 4);
-  const idRgba = new Uint8Array(nPixels * 4);
-  const roadRgba = new Uint8Array(nPixels * 4);
-
-  const originPxX = col * stridePx;
-  const originPxY = row * stridePx;
-  const loc00 = imageToLocalOnPlane(pilotCamera, originPxX, originPxY, 2.0);
-  const locX0 = imageToLocalOnPlane(pilotCamera, originPxX + tileSizePx, originPxY, 2.0);
-  const loc0Y = imageToLocalOnPlane(pilotCamera, originPxX, originPxY + tileSizePx, 2.0);
-  const d00 = localToImage(pilotCamera, loc00).depthM;
-  const dX0 = localToImage(pilotCamera, locX0).depthM;
-  const d0Y = localToImage(pilotCamera, loc0Y).depthM;
-  const dDepthDpx = (dX0 - d00) / tileSizePx;
-  const dDepthDpy = (d0Y - d00) / tileSizePx;
-  const groundElevEnc = encodeElevationRgba(2.0, 0, 100, true);
-
-  // Cream parchment margin matching Small Yokohama warm paper border;
-  // fade strictly within the real 128 px neighbor overlaps (zero clamped edge streaks)
-  const paperIllus = [235, 227, 213] as const;
-  const paperPlain = [226, 224, 218] as const;
-  const fadeStartPx = 12;
-  const fadeEndPx = overlapPx - 4;
-  const smooth = (t: number) => {
-    const c = Math.max(0, Math.min(1, t));
-    return c * c * (3 - 2 * c);
-  };
-
-  for (let py = 0; py < tileSizePx; py++) {
-    const sy = py + 0.5;
-    const rowDepth = d00 + sy * dDepthDpy;
-    const pyInSouth = py - stridePx;
-    const wSouth =
-      pyInSouth >= 0
-        ? smooth((pyInSouth - (overlapPx - fadeEndPx)) / (fadeEndPx - fadeStartPx))
-        : 0;
-    const southSampleY = Math.min(overlapPx - 1, Math.max(0, pyInSouth));
-
-    for (let px = 0; px < tileSizePx; px++) {
-      const idx = py * tileSizePx + px;
-      const o = idx * 4;
-
-      const wWest =
-        px < overlapPx
-          ? 1 - smooth((px - fadeStartPx) / (fadeEndPx - fadeStartPx))
-          : 0;
-      const westSampleX = Math.min(tileSizePx - 1, stridePx + px);
-
-      const blendEdge = (
-        westBuf: Uint8Array,
-        southBuf: Uint8Array,
-        paper: readonly [number, number, number],
-      ): [number, number, number] => {
-        if (wWest <= 0 && wSouth <= 0) {
-          return [paper[0], paper[1], paper[2]];
-        }
-        const wo = (py * tileSizePx + westSampleX) * 4;
-        const so = (southSampleY * tileSizePx + px) * 4;
-        const total = wWest + wSouth;
-        let er = paper[0];
-        let eg = paper[1];
-        let eb = paper[2];
-        if (total > 0) {
-          er = (westBuf[wo]! * wWest + southBuf[so]! * wSouth) / total;
-          eg = (westBuf[wo + 1]! * wWest + southBuf[so + 1]! * wSouth) / total;
-          eb = (westBuf[wo + 2]! * wWest + southBuf[so + 2]! * wSouth) / total;
-        }
-        const wEdge = Math.min(1, Math.max(wWest, wSouth));
-        return [
-          Math.round(paper[0] * (1 - wEdge) + er * wEdge),
-          Math.round(paper[1] * (1 - wEdge) + eg * wEdge),
-          Math.round(paper[2] * (1 - wEdge) + eb * wEdge),
-        ];
-      };
-
-      const [ir, ig, ib] = blendEdge(westTileIllus, southTileIllus, paperIllus);
-      illus[o] = ir;
-      illus[o + 1] = ig;
-      illus[o + 2] = ib;
-      illus[o + 3] = 255;
-
-      const [pr, pg, pb] = blendEdge(westTilePlain, southTilePlain, paperPlain);
-      plain[o] = pr;
-      plain[o + 1] = pg;
-      plain[o + 2] = pb;
-      plain[o + 3] = 255;
-
-      const depthM = rowDepth + (px + 0.5) * dDepthDpx;
-      const encDepth = encodeDepthRgba(depthM, pilotCamera.nearM, pilotCamera.farM, SURFACE_KIND.GROUND);
-      depthRgba[o] = encDepth[0];
-      depthRgba[o + 1] = encDepth[1];
-      depthRgba[o + 2] = encDepth[2];
-      depthRgba[o + 3] = 255;
-      idRgba[o + 3] = 255;
-      roadRgba[o] = groundElevEnc[0];
-      roadRgba[o + 1] = groundElevEnc[1];
-      roadRgba[o + 2] = groundElevEnc[2];
-      roadRgba[o + 3] = 255;
-    }
-  }
-
-  return {
-    illus,
-    plain,
-    halfDepth: downsample2xNearestRgba(depthRgba, tileSizePx, tileSizePx).data,
-    halfId: downsample2xNearestRgba(idRgba, tileSizePx, tileSizePx).data,
-    halfRoad: downsample2xNearestRgba(roadRgba, tileSizePx, tileSizePx).data,
-  };
-}
-
 function cropRgbaRect(
   src: Uint8Array,
   srcW: number,
@@ -427,7 +298,7 @@ async function main(): Promise<void> {
   const shadowMap = buildShadowMap(pilotScene.triangles, 2048, 1100);
   const shinkoAerial = loadGsiAerialMosaic(GSI_AERIAL_DIR, "shinko-z18");
 
-  // 2. Render & align all 23 active tiles (plus placeholder for 5,-1), immediately downsampling data layers to 0.5x
+  // 2. Render & align all 24 tiles across the 8x3 working grid, immediately downsampling data layers to 0.5x
   const { cols, rows, tileSizePx, overlapPx } = fullCamera.workingGrid;
   const colOffset = fullCamera.workingGrid.colOffset ?? 0;
   const rowOffset = fullCamera.workingGrid.rowOffset ?? 0;
@@ -438,18 +309,10 @@ async function main(): Promise<void> {
   const halfIdTiles: GridTileEntry[] = [];
   const halfRoadTiles: GridTileEntry[] = [];
 
-  let westCornerIllus: Uint8Array | null = null;
-  let westCornerPlain: Uint8Array | null = null;
-  let southCornerIllus: Uint8Array | null = null;
-  let southCornerPlain: Uint8Array | null = null;
-
   for (let rIdx = 0; rIdx < rows; rIdx++) {
     const row = rowOffset + rIdx;
     for (let cIdx = 0; cIdx < cols; cIdx++) {
       const col = colOffset + cIdx;
-      if (col === 5 && row === -1) {
-        continue;
-      }
 
       const tTile0 = performance.now();
       let tile: RenderedTileBuffers;
@@ -507,38 +370,11 @@ async function main(): Promise<void> {
         rgba: downsample2xNearestRgba(tile.roadElevRgba, tileSizePx, tileSizePx).data,
       });
 
-      if (col === 4 && row === -1) {
-        westCornerIllus = tile.illustratedRgba;
-        westCornerPlain = tile.plainRgba;
-      } else if (col === 5 && row === 0) {
-        southCornerIllus = tile.illustratedRgba;
-        southCornerPlain = tile.plainRgba;
-      }
-
       console.log(
-        `[full-builder] tile (${col},${row}) [${illusTiles.length}/23] shift=(${ov.bestDx},${ov.bestDy})px corr=${ov.edgeCorr} (${(performance.now() - tTile0).toFixed(0)} ms)`,
+        `[full-builder] tile (${col},${row}) [${illusTiles.length}/24] shift=(${ov.bestDx},${ov.bestDy})px corr=${ov.edgeCorr} (${(performance.now() - tTile0).toFixed(0)} ms)`,
       );
     }
   }
-
-  // Synthesize soft parchment transition tile for out-of-scope slot (5,-1)
-  if (!westCornerIllus || !westCornerPlain || !southCornerIllus || !southCornerPlain) {
-    throw new Error("Expected neighbor tiles (4,-1) and (5,0) for corner vignette");
-  }
-  const corner = createOutOfScopeCornerTile(
-    pilotCamera,
-    5,
-    -1,
-    westCornerIllus,
-    westCornerPlain,
-    southCornerIllus,
-    southCornerPlain,
-  );
-  illusTiles.push({ col: 5, row: -1, hasDrawnOverride: false, rgba: corner.illus });
-  plainTiles.push({ col: 5, row: -1, hasDrawnOverride: false, rgba: corner.plain });
-  halfDepthTiles.push({ col: 5, row: -1, hasDrawnOverride: false, rgba: corner.halfDepth });
-  halfIdTiles.push({ col: 5, row: -1, hasDrawnOverride: false, rgba: corner.halfId });
-  halfRoadTiles.push({ col: 5, row: -1, hasDrawnOverride: false, rgba: corner.halfRoad });
 
   // 3. Compute DP seam plan across all 24 grid slots (27 vertical + 2 horizontal joins)
   const tSeam0 = performance.now();
@@ -564,7 +400,7 @@ async function main(): Promise<void> {
   illusTiles.length = 0;
 
   writeDownsampledPreviewPng(
-    join(DOCS_IMAGES_DIR, "full-yokohama-23tiles-preview.png"),
+    join(DOCS_IMAGES_DIR, "full-yokohama-24tiles-preview.png"),
     fullW,
     fullH,
     stitchedIllus,
@@ -575,6 +411,7 @@ async function main(): Promise<void> {
     { name: "full-seam-minatomirai.png", x: 7144, y: 1534, w: 1200, h: 900 },
     { name: "full-seam-yamashita-chinatown.png", x: 3304, y: 1534, w: 1200, h: 900 },
     { name: "full-seam-kannai-noge.png", x: 5224, y: 1534, w: 1200, h: 900 },
+    { name: "full-seam-yokohama-west.png", x: 12904, y: 1534, w: 1200, h: 900 },
   ];
   for (const crop of seamCrops) {
     const buf = cropRgbaRect(stitchedIllus, fullW, fullH, crop.x, crop.y, crop.w, crop.h);
@@ -739,7 +576,7 @@ async function main(): Promise<void> {
 
   const qaReport = runPilotQa(RELEASE_ID, fullScene, stitchedForQa, plan.seamChecks, {
     renderMs,
-    tileCount: 23,
+    tileCount: 24,
     totalOutputBytes,
     depthBytes,
     illustratedDziBytes,
@@ -758,8 +595,8 @@ async function main(): Promise<void> {
     createdAt: new Date().toISOString(),
     sceneSource: "documented-proxy",
     sceneNotice: {
-      ja: "横浜臨海部 全23/23タイル（15,488×5,888px）Ligne-Claire & ウォームガッシュイラスト地図：横浜駅〜みなとみらい〜新港〜大さん橋〜山下公園〜中華街〜関内〜野毛〜山手をシームレス接合。",
-      en: "Full Yokohama Waterfront (23/23 tiles, 15,488×5,888 px) in Ligne-Claire gouache: seamlessly stitched from Yokohama Station & Minato Mirai to Osanbashi, Yamashita Park, Chinatown, Kannai, Noge & Yamate.",
+      ja: "横浜臨海部 全24/24タイル（15,488×5,888px）Ligne-Claire & ウォームガッシュイラスト地図：横浜駅〜浅間町・軽井沢〜みなとみらい〜新港〜大さん橋〜山下公園〜中華街〜関内〜野毛〜山手をシームレス接合。",
+      en: "Full Yokohama Waterfront (24/24 tiles, 15,488×5,888 px) in Ligne-Claire gouache: seamlessly stitched from Yokohama Station, Sengencho & Minato Mirai to Osanbashi, Yamashita Park, Chinatown, Kannai, Noge & Yamate.",
     },
     cameraPath: "camera.json",
     variants: {
@@ -799,14 +636,14 @@ async function main(): Promise<void> {
       {
         id: "small-yokohama-code",
         publisher: "Small Yokohama Contributors",
-        dataset: "Small Yokohama 23-Tile Illustrated Map, Pipeline & Viewer",
+        dataset: "Small Yokohama 24-Tile Illustrated Map, Pipeline & Viewer",
         version: RELEASE_ID,
         retrievedAt: "2026-11-25",
         license: "MIT",
         redistribution: "Permitted under MIT License",
         attributionText: "Small Yokohama (MIT)",
         modifications:
-          "Stitched 23/23 illustrated tiles across 8x3 working grid (15,488x5,888 px) with core EPSG:6677 3D Shinko relief.",
+          "Stitched 24/24 illustrated tiles across 8x3 working grid (15,488x5,888 px) with core EPSG:6677 3D Shinko relief.",
         url: "https://github.com/moruku36/small-yokohama",
       },
       ...(pilotScene.osmAttribution
@@ -834,7 +671,7 @@ async function main(): Promise<void> {
         license: "GSI Terms of Use (出典明記で自由利用可)",
         redistribution: "Attribution required: 出典 国土地理院（シームレス写真）",
         attributionText: "国土地理院（シームレス写真）",
-        modifications: "Orthorectified aerial reference under all 23 illustrated map tiles.",
+        modifications: "Orthorectified aerial reference under all 24 illustrated map tiles.",
         url: "https://maps.gsi.go.jp/development/ichiran.html",
       },
       {

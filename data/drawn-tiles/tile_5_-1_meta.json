@@ -1,0 +1,22 @@
+{
+  "tile": { "col": 5, "row": -1, "originPx": [9600, -1920], "sizePx": 2048 },
+  "author": "moruku36",
+  "heroNameJa": "浅間下・浅間町・浅間台・軽井沢・宮ヶ谷・新横浜通り・横浜市営バス浅間町営業所・新田間川",
+  "heroNameEn": "Sengenshita, Sengencho, Sengendai, Karuizawa, Miyagaya, Shin-Yokohama Dori Boulevard, Municipal Bus Depot & Shin-Tamagawa Canal",
+  "baseRenderPath": "data/tile-renders/tile_5_-1_base.png",
+  "aerialMosaic": "data/gsi-aerial/tile_5_-1-z18.png (3072x3328, z=18 GSI Japan Seamless Photo)",
+  "drawnTilePath": "data/drawn-tiles/tile_5_-1.png",
+  "sourceModel": "image-generator (Small Yokohama Ligne-Claire gouache style anchored to Tile #1)",
+  "styleReference": "data/drawn-tiles/tile_1_1.png",
+  "sourceArtifact": "tile_5_1_1797458121389.jpg",
+  "alignment": {
+    "srcWidth": 1024,
+    "srcHeight": 1024,
+    "shiftDxPx": 0,
+    "shiftDyPx": 0,
+    "sobelEdgeCorrelation": 0.9461
+  },
+  "waterMask": "Orthographic GSI z=18 aerial base check + Shin-Tamagawa Canal teal #226276 (glint cleared) + school pools",
+  "seamFeatherPx": 14,
+  "updatedAt": "2026-12-17T06:58:00+09:00"
+}
