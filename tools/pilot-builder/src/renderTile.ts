@@ -67,6 +67,7 @@ const TEAM_BLOCKS: Record<string, ReadonlyArray<readonly [number, number]>> = {
     [2, -1],
     [3, -1],
     [4, -1],
+    [5, -1],
   ],
 };
 

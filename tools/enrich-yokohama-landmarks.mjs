@@ -1203,6 +1203,15 @@ function main() {
   const cam = JSON.parse(fs.readFileSync(path.join(releaseDir, "camera.json"), "utf8"));
   const lmPath = path.join(releaseDir, "landmarks.json");
   const payload = JSON.parse(fs.readFileSync(lmPath, "utf8"));
+  const featuresPath = path.join(releaseDir, "features.json");
+  const features = JSON.parse(fs.readFileSync(featuresPath, "utf8"));
+  const overrides = JSON.parse(
+    fs.readFileSync(path.join(rootDir, "data", "shinko-en-overrides.json"), "utf8"),
+  );
+  const demotedSet = new Set(overrides.demotedLandmarkIds || []);
+  const lmOverrides = overrides.landmarkOverrides || {};
+  const poiOverrides = overrides.poiOverrides || {};
+  const featOverrides = overrides.featureOverrides || {};
 
   // Validate projections & EN cleanliness for all additions
   for (const item of CURATED_ADDITIONS) {
@@ -1222,23 +1231,34 @@ function main() {
     }
   }
 
-  // Update lm-nissan-hq coordinates cleanly to exact OSM location
-  const baseLandmarks = (payload.landmarks || [])
-    .filter((l) => !String(l.id).startsWith("cur-"))
+  // Update lm-nissan-hq coordinates cleanly to exact OSM location and apply tracked EN/curation overrides
+  const filteredBaseLandmarks = (payload.landmarks || [])
+    .filter((l) => !String(l.id).startsWith("cur-") && !demotedSet.has(l.id))
     .map((l) => {
-      if (l.id === "lm-nissan-hq") {
-        return { ...l, lon: 139.626257, lat: 35.463554, elevationM: 42 };
-      }
-      return l;
+      let updated =
+        l.id === "lm-nissan-hq"
+          ? { ...l, lon: 139.626257, lat: 35.463554, elevationM: 42 }
+          : l;
+      const ov = lmOverrides[updated.id];
+      if (ov) updated = { ...updated, ...ov };
+      return updated;
     });
+  const baseLmIds = new Set(filteredBaseLandmarks.map((l) => l.id));
+  const promotedToAdd = (overrides.promotedLandmarks || []).filter(
+    (l) => !baseLmIds.has(l.id),
+  );
+  const baseLandmarks = [...filteredBaseLandmarks, ...promotedToAdd];
 
   const basePois = (payload.pois || [])
     .filter((p) => !String(p.id).startsWith("cur-"))
     .map((p) => {
-      if (p.id === "lm-nissan-hq") {
-        return { ...p, lon: 139.626257, lat: 35.463554, elevationM: 42 };
-      }
-      return p;
+      let updated =
+        p.id === "lm-nissan-hq"
+          ? { ...p, lon: 139.626257, lat: 35.463554, elevationM: 42 }
+          : p;
+      const ov = poiOverrides[updated.id];
+      if (ov) updated = { ...updated, ...ov };
+      return updated;
     });
 
   const newPois = CURATED_ADDITIONS.map((item) => ({
@@ -1282,9 +1302,32 @@ function main() {
   const otherBasePois = basePois.filter((p) => !baseCuratedLmIds.has(p.id));
   payload.pois = [...topBasePois, ...newPois, ...otherBasePois];
 
+  const localizedFeatures = features.map((f) => {
+    const ov = featOverrides[String(f.featureId)];
+    return ov ? { ...f, ...ov } : f;
+  });
+
+  // Verify zero Japanese characters remain in EN fields across landmarks, POIs, and features
+  for (const l of payload.landmarks) {
+    if (HAS_JA(l.nameEn) || HAS_JA(l.descriptionEn)) {
+      throw new Error(`Japanese characters remain in EN landmark ${l.id}: ${l.nameEn} / ${l.descriptionEn}`);
+    }
+  }
+  for (const p of payload.pois) {
+    if (HAS_JA(p.nameEn) || HAS_JA(p.descriptionEn)) {
+      throw new Error(`Japanese characters remain in EN POI ${p.id}: ${p.nameEn} / ${p.descriptionEn}`);
+    }
+  }
+  for (const f of localizedFeatures) {
+    if (f.nameEn && HAS_JA(f.nameEn)) {
+      throw new Error(`Japanese characters remain in EN feature ${f.featureId}: ${f.nameEn}`);
+    }
+  }
+
   fs.writeFileSync(lmPath, `${JSON.stringify(payload, null, 2)}\n`, "utf8");
+  fs.writeFileSync(featuresPath, `${JSON.stringify(localizedFeatures, null, 2)}\n`, "utf8");
   console.log(
-    `Enriched landmarks.json cleanly: landmarks=${payload.landmarks.length} (+${newLandmarks.length}), pois=${payload.pois.length} (+${newPois.length})`,
+    `Enriched landmarks.json cleanly: landmarks=${payload.landmarks.length} (+${newLandmarks.length}), pois=${payload.pois.length} (+${newPois.length}), features=${localizedFeatures.length}`,
   );
 }
 

@@ -2,16 +2,16 @@
 
 [English README](../README.md) · [日本語の制作ガイド](project-guide.ja.md)
 
-## Production status (all 23 tiles complete)
+## Production status (all 24 tiles complete)
 
-> The build stitches all 23 tiles with minimum-color-difference seams computed using dynamic programming (DP). All 21 vertical and 2 horizontal seam checks passed. It includes `illustrated.dzi` and `plain.dzi`, `7,744 × 2,944` depth and feature ID tiles, and the integrated full-map viewer.
+> The build stitches all 24 tiles across the 8 × 3 grid with minimum-color-difference seams computed using dynamic programming (DP). All 21 vertical and 2 horizontal seam checks passed. It includes `illustrated.dzi` and `plain.dzi`, `7,744 × 2,944` depth and feature ID tiles, and the integrated full-map viewer.
 
 - [x] **Shinko pilot** (`pilot`, 4/4 complete) — Yokohama Hammerhead, Osanbashi Pier, Red Brick Warehouse, World Porters, Kishamichi Promenade, Yokohama Stadium, and Nihon-odori
 - [x] **Assignment 1** (`phase-a-1`, 4/4 complete, `moruku36`) — Yamashita Park, Hikawa Maru, Yokohama Marine Tower, Yokohama Chinatown, Yamashita Pier, Harbor View Park, and Motomachi
 - [x] **Assignment 2** (`phase-a-2`, 4/4 complete, `moruku36`) — Yokohama Landmark Tower, Queen's Square, Pacifico Yokohama, Rinko Park, Shin-Takashima, Nissan headquarters, and the Central Wholesale Market
 - [x] **Assignment 3** (`phase-a-3`, 4/4 complete, `moruku36`) — Yokohama Station east and west exits, Sogo, Sky Building, Yokohama Bay Quarter, Portside, Tsuruyacho, Tammachi Park, and the Nishi-Kanagawa uplands
 - [x] **Assignment 4** (`phase-b-1`, 4/4 complete, `moruku36`) — southern Yamate, inland south of Motomachi, Ishikawacho Station, Nakamura River, Kannai Station, Odori Park, Noge, Hinodecho, and the Ooka River
-- [x] **Assignment 5** (`phase-b-2`, 3/3 complete, `moruku36`) — Momijizaka, Kamonyama, Tobe Station, National Route 1, Ishizaki River, Hiranumabashi, the spherical gas holders, and Okano Park
+- [x] **Assignment 5** (`phase-b-2`, 4/4 complete, `moruku36`) — Momijizaka, Kamonyama, Tobe Station, National Route 1, Ishizaki River, Hiranumabashi, the spherical gas holders, Okano Park, Sengenshita, Sengencho, and Karuizawa
 
 ---
 
@@ -40,9 +40,9 @@
 
 ## Tile gallery and seam checks
 
-All 23 tiles use a fixed 45° orthographic camera, with `z=18` aerial imagery from the Geospatial Information Authority of Japan (GSI) and 3D features from OpenStreetMap. Each tile was illustrated in ligne claire ink and warm gouache colors. The tiles were then stitched along minimum-color-difference seams across 128 px overlaps, with 14 px feathering.
+All 24 tiles use a fixed 45° orthographic camera, with `z=18` aerial imagery from the Geospatial Information Authority of Japan (GSI) and 3D features from OpenStreetMap. Each tile was illustrated in ligne claire ink and warm gouache colors. The tiles were then stitched along minimum-color-difference seams across 128 px overlaps, with 14 px feathering.
 
-![Combined preview of all 23 Yokohama waterfront tiles](images/full-yokohama-23tiles-preview.png)
+![Combined preview of all 24 Yokohama waterfront tiles](images/full-yokohama-24tiles-preview.png)
 
 ### Seam checks at 1:1 scale (four-tile intersections, `1200 × 900 px`)
 
@@ -51,6 +51,8 @@ All 23 tiles use a fixed 45° orthographic camera, with `z=18` aerial imagery fr
 | ![Yokohama Station seam check](images/full-seam-yokohama-station.png) | ![Minato Mirai seam check](images/full-seam-minatomirai.png) |
 | **Kannai, Noge, the Ooka River, and Bashamichi (`(0,-1)-(1,0)`)** | **Yokohama Stadium, Chinatown, and Ishikawacho (`(-1,-1)-(0,0)`)** |
 | ![Kannai and Noge seam check](images/full-seam-kannai-noge.png) | ![Chinatown and Yokohama Stadium seam check](images/full-seam-yamashita-chinatown.png) |
+| **Hiranumabashi, Sengenshita, and Yokohama Station West (`(4,-1)-(5,0)`)** | |
+| ![Hiranumabashi and Sengenshita seam check](images/full-seam-yokohama-west.png) | |
 
 ### Shinko pilot (4/4 stitched with 128 px overlaps, `3968 × 3968 px`)
 
@@ -88,11 +90,13 @@ All 23 tiles use a fixed 45° orthographic camera, with `z=18` aerial imagery fr
 | **Bottom left `tile_0_-1` (Kannai Station, Odori Park, and Yokohama BUNTAI)** | **Bottom right `tile_1_-1` (Noge, Hinodecho, the Ooka River, and Miyakobashi Shopping Street)** |
 | ![tile_0_-1](../data/drawn-tiles/tile_0_-1.png) | ![tile_1_-1](../data/drawn-tiles/tile_1_-1.png) |
 
-### Assignment 5 (`phase-b-2`, 3/3 complete) — Momijizaka, Kamonyama, Tobe, Hiranumabashi, and Okano Park
+### Assignment 5 (`phase-b-2`, 4/4 complete) — Momijizaka, Kamonyama, Tobe, Hiranumabashi, Okano Park, Sengenshita, and Karuizawa
 
-| Left `tile_2_-1` (Momijizaka, Kamonyama, Nogeyama, and Kanagawa Prefectural Music Hall) | Center `tile_3_-1` (Tobe Station, National Route 1, Ishizaki River, and Chuo in Nishi Ward) | Right `tile_4_-1` (Hiranumabashi, the gas holders, Yokohama English Garden, and Okano Park) |
-| :---: | :---: | :---: |
-| ![tile_2_-1](../data/drawn-tiles/tile_2_-1.png) | ![tile_3_-1](../data/drawn-tiles/tile_3_-1.png) | ![tile_4_-1](../data/drawn-tiles/tile_4_-1.png) |
+| `tile_2_-1` (Momijizaka, Kamonyama, Nogeyama, and Kanagawa Prefectural Music Hall) | `tile_3_-1` (Tobe Station, National Route 1, Ishizaki River, and Chuo in Nishi Ward) |
+| :---: | :---: |
+| ![tile_2_-1](../data/drawn-tiles/tile_2_-1.png) | ![tile_3_-1](../data/drawn-tiles/tile_3_-1.png) |
+| **`tile_4_-1` (Hiranumabashi, the gas holders, Yokohama English Garden, and Okano Park)** | **`tile_5_-1` (Sengenshita, Sengencho, Sengendai, Karuizawa, and Shin-Tamagawa Canal)** |
+| ![tile_4_-1](../data/drawn-tiles/tile_4_-1.png) | ![tile_5_-1](../data/drawn-tiles/tile_5_-1.png) |
 
 ### Detail views and seam checks
 
@@ -132,15 +136,14 @@ The [Small SF making-of](https://smallsf.com/about) inspired the miniature illus
 The [waterfront study area](../scope/waterfront.geojson) spans Yokohama Station, Minato Mirai, Shinko, Yamashita Park, Motomachi, and Chinatown. The full map uses the same grid as the pilot, with `2048 × 2048 px` tiles, a stride of `1920 px = 652.8 m`, and `128 px` overlaps.
 
 - The bounding grid has **3 rows × 8 columns = 24 cells** (`row = -1..1`, `col = -2..5`) and yields a `15,488 × 5,888 px` composite.
-- **23 tiles** intersect the study area. The northwestern cell `(5, -1)` is outside the scope.
-- **23/23 tiles are complete (100%)**: four pilot tiles (#1–#4), 12 Phase A tiles, four Phase B tiles in `phase-b-1`, and three in `phase-b-2`.
-- **Zero tiles remain.** The full panorama has been built.
+- **24/24 tiles are complete (100%)**: four pilot tiles (#1–#4), 12 Phase A tiles, four Phase B tiles in `phase-b-1`, and four in `phase-b-2` (including northwestern corner `(5, -1)`).
+- **Zero tiles remain.** The full 24-tile panorama has been built.
   - **Phase A** (waterfront and major station areas, `row = 0..1`) — 12/12 complete.
-  - **Phase B** (inland edge, `row = -1`) — 7/7 complete.
+  - **Phase B** (inland edge, `row = -1`) — 8/8 complete.
 
 ```text
 row \ col   -2    -1     0     1     2     3     4     5
-   -1      [B1]  [B2]  [B3]  [B4]  [B5]  [B6]  [B7]    .
+   -1      [B1]  [B2]  [B3]  [B4]  [B5]  [B6]  [B7]  [B8]
     0      [A1]  [A2]  [P4]  [P3]  [A5]  [A7]  [A9] [A11]
     1      [A3]  [A4]  [P2]  [P1]  [A6]  [A8] [A10] [A12]
 ```
@@ -152,9 +155,9 @@ row \ col   -2    -1     0     1     2     3     4     5
 | Complete (**A**) | **Assignment 2 (moruku36)** | `phase-a-2` | `(2,0), (2,1), (3,0), (3,1)` (**4/4 complete**) | Landmark Tower, Queen's Square, Pacifico Yokohama, Rinko Park, Shin-Takashima, and K Arena Yokohama |
 | Complete (**A**) | **Assignment 3 (moruku36)** | `phase-a-3` | `(4,0), (4,1), (5,0), (5,1)` (**4/4 complete**) | Yokohama Station east and west exits, Sogo, Bay Quarter, Tsuruyacho, Tammachi, and the Nishi-Kanagawa uplands |
 | Complete (**B**) | **Assignment 4 (moruku36)** | `phase-b-1` | `(-2,-1), (-1,-1), (0,-1), (1,-1)` (**4/4 complete**) | southern Yamate, Ishikawacho Station, Kannai Station, Odori Park, Noge, Hinodecho, and the Ooka River |
-| Complete (**B**) | **Assignment 5 (moruku36)** | `phase-b-2` | `(2,-1), (3,-1), (4,-1)` (**3/3 complete**) | Momijizaka, Kamonyama, Tobe Station, Hiranumabashi, the gas holders, and Okano Park |
+| Complete (**B**) | **Assignment 5 (moruku36)** | `phase-b-2` | `(2,-1), (3,-1), (4,-1), (5,-1)` (**4/4 complete**) | Momijizaka, Kamonyama, Tobe Station, Hiranumabashi, the gas holders, Okano Park, Sengenshita, and Karuizawa |
 
-See the [tile grid plan](tile-grid-plan.md) for center coordinates and landmarks for all 23 tiles.
+See the [tile grid plan](tile-grid-plan.md) for center coordinates and landmarks for all 24 tiles.
 
 ---
 
@@ -255,7 +258,7 @@ CRITICAL RULES:
 ## Run the viewer locally and build the map
 
 ```powershell
-# Build the 23-tile panorama (15488x5888 DZI, half-resolution data tiles, QA, and preview)
+# Build the 24-tile panorama (15488x5888 DZI, half-resolution data tiles, QA, and preview)
 npm.cmd run build:full
 
 # Fetch OSM building footprints and walkable space used to place pedestrians

@@ -19,7 +19,7 @@ const RELEASE_DIR = join(REPO_ROOT, "viewer", "public", "releases", "full-yokoha
 const CURRENT_PTR = join(REPO_ROOT, "viewer", "public", "releases", "current.json");
 const DOCS_IMAGES_DIR = join(REPO_ROOT, "docs", "images");
 
-describe("Full Yokohama 23-tile release acceptance", () => {
+describe("Full Yokohama 24-tile release acceptance", () => {
   it("writes complete full-yokohama-v1 release, DZI pyramids, and half-res data tiles", () => {
     expect(existsSync(join(RELEASE_DIR, "release.json"))).toBe(true);
     expect(existsSync(join(RELEASE_DIR, "camera.json"))).toBe(true);
@@ -63,7 +63,7 @@ describe("Full Yokohama 23-tile release acceptance", () => {
   it("passes all 23 DP seam checks, GCP accuracy (<= 8 px), and zero-void water integrity", () => {
     const qa = JSON.parse(readFileSync(join(RELEASE_DIR, "qa-report.json"), "utf8")) as QaReport;
     expect(qa.passed).toBe(true);
-    expect(qa.metrics.tileCount).toBe(23);
+    expect(qa.metrics.tileCount).toBe(24);
     expect(qa.seamChecks).toHaveLength(23);
     for (const s of qa.seamChecks) {
       expect(s.passed).toBe(true);
@@ -104,11 +104,12 @@ describe("Full Yokohama 23-tile release acceptance", () => {
     }
 
     for (const imgName of [
-      "full-yokohama-23tiles-preview.png",
+      "full-yokohama-24tiles-preview.png",
       "full-seam-yokohama-station.png",
       "full-seam-minatomirai.png",
       "full-seam-yamashita-chinatown.png",
       "full-seam-kannai-noge.png",
+      "full-seam-yokohama-west.png",
     ]) {
       expect(existsSync(join(DOCS_IMAGES_DIR, imgName))).toBe(true);
     }

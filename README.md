@@ -8,9 +8,9 @@ An interactive miniature map of Yokohama’s waterfront, from Yokohama Station t
 
 ## Yokohama waterfront panorama
 
-![Panorama of all 23 illustrated tiles of the Yokohama waterfront](docs/images/full-yokohama-23tiles-preview.png)
+![Panorama of all 24 illustrated tiles of the Yokohama waterfront](docs/images/full-yokohama-24tiles-preview.png)
 
-*23 illustrated tiles stitched into one 15,488 × 5,888 px panorama. See the [tile gallery and seam checks](docs/project-guide.md#tile-gallery-and-seam-checks) for close-ups.*
+*24 illustrated tiles stitched into one 15,488 × 5,888 px panorama. See the [tile gallery and seam checks](docs/project-guide.md#tile-gallery-and-seam-checks) for close-ups.*
 
 ## What to try
 
