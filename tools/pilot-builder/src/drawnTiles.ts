@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { FEATURE_IDS, SURFACE_KIND } from "@small-yokohama/core";
-import { decodePngRgba, encodePngRgba, resizeRgbaBilinear } from "./png.js";
+import { decodePngRgba, encodePngRgba, resizeRgbaArea, resizeRgbaBilinear } from "./png.js";
 import type { RenderedTileBuffers } from "./rasterizer.js";
 
 export interface DrawnTileApplyResult {
@@ -180,8 +180,12 @@ export function applyDrawnTileOverride(
     return { applied: false };
   }
 
-  const decoded = decodePngRgba(readFileSync(tilePath));
-  const scaled = resizeRgbaBilinear(
+  // A 4x upscaled copy (tools/upscale-drawn-tiles.mjs) carries real detail at full resolution;
+  // the 1024 px original would have to be stretched about 1.9x.
+  const hiresPath = join(drawnDir, "..", "drawn-tiles-hires", `tile_${tile.col}_${tile.row}.png`);
+  const useHires = existsSync(hiresPath);
+  const decoded = decodePngRgba(readFileSync(useHires ? hiresPath : tilePath));
+  const scaled = (useHires ? resizeRgbaArea : resizeRgbaBilinear)(
     decoded.data,
     decoded.width,
     decoded.height,
@@ -349,7 +353,7 @@ export function applyDrawnTileOverride(
   );
 
   console.log(
-    `[drawn-tile] Applied tile_${tile.col}_${tile.row}.png | src=${decoded.width}x${decoded.height} | shift=(${finalDx},${finalDy}) px | edgeCorr=${(applyShift ? bestCorr : zeroCorr).toFixed(3)}`,
+    `[drawn-tile] Applied tile_${tile.col}_${tile.row}.png | src=${decoded.width}x${decoded.height}${useHires ? " (4x upscaled)" : ""} | shift=(${finalDx},${finalDy}) px | edgeCorr=${(applyShift ? bestCorr : zeroCorr).toFixed(3)}`,
   );
 
   return {

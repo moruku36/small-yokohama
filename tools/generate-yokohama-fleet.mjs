@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
+import { buildWalkMask, carriagewayWidthM } from "./pedestrian-walk-mask.mjs";
 
 // ---------- Exact EPSG:6677 projection matching packages/core/src/epsg6677.ts ----------
 const GRS80_A = 6378137.0;
@@ -70,7 +71,10 @@ function wgs84ToLocal(cam, lon, lat, elevM = 0) {
 }
 
 function wgs84ToImage(cam, lon, lat, elevM = 0) {
-  const loc = wgs84ToLocal(cam, lon, lat, elevM);
+  return localToImage(cam, wgs84ToLocal(cam, lon, lat, elevM));
+}
+
+function localToImage(cam, loc) {
   const dx = loc[0] - cam.cameraOriginLocalM[0];
   const dy = loc[1] - cam.cameraOriginLocalM[1];
   const dz = loc[2] - cam.cameraOriginLocalM[2];
@@ -1235,167 +1239,6 @@ function buildBuildingOcclusionIndex(rootDir, cam) {
   return { isCovered, count: buildings.length };
 }
 
-/**
- * Walkable ground from OpenStreetMap (data/yokohama-osm-walkable.json): footways, pedestrian
- * lanes and small streets, plus squares, pedestrian areas and parks. Busy districts place people
- * only here, so a building the drawing shows but OSM lacks cannot end up with people on its roof.
- */
-function buildWalkableIndex(rootDir, cam) {
-  const file = path.join(rootDir, "data", "yokohama-osm-walkable.json");
-  if (!fs.existsSync(file)) {
-    console.warn("[fleet] data/yokohama-osm-walkable.json missing: run tools/fetch-yokohama-osm-buildings.mjs");
-    return null;
-  }
-  const payload = JSON.parse(fs.readFileSync(file, "utf8"));
-  const [lon0, lat0] = payload.origin;
-  const cellM = 40;
-  const segGrid = new Map();
-  const areaGrid = new Map();
-  const toLocal = (arr) => {
-    const xs = [];
-    const ys = [];
-    for (let i = 0; i + 1 < arr.length; i += 2) {
-      const loc = wgs84ToLocal(cam, lon0 + arr[i] / 1e6, lat0 + arr[i + 1] / 1e6, 0);
-      xs.push(loc[0]);
-      ys.push(loc[1]);
-    }
-    return { xs, ys };
-  };
-  const addTo = (grid, x0, y0, x1, y1, item) => {
-    for (let cy = Math.floor(y0 / cellM); cy <= Math.floor(y1 / cellM); cy++) {
-      for (let cx = Math.floor(x0 / cellM); cx <= Math.floor(x1 / cellM); cx++) {
-        const key = `${cx}:${cy}`;
-        let list = grid.get(key);
-        if (!list) grid.set(key, (list = []));
-        list.push(item);
-      }
-    }
-  };
-  const pad = 4;
-  for (const w of payload.ways) {
-    const { xs, ys } = toLocal(w);
-    for (let i = 0; i + 1 < xs.length; i++) {
-      const seg = { ax: xs[i], ay: ys[i], bx: xs[i + 1], by: ys[i + 1] };
-      addTo(
-        segGrid,
-        Math.min(seg.ax, seg.bx) - pad,
-        Math.min(seg.ay, seg.by) - pad,
-        Math.max(seg.ax, seg.bx) + pad,
-        Math.max(seg.ay, seg.by) + pad,
-        seg,
-      );
-    }
-  }
-  for (const a of payload.areas) {
-    const poly = toLocal(a);
-    addTo(areaGrid, Math.min(...poly.xs), Math.min(...poly.ys), Math.max(...poly.xs), Math.max(...poly.ys), poly);
-  }
-  const insidePoly = ({ xs, ys }, x, y) => {
-    let inside = false;
-    for (let i = 0, j = xs.length - 1; i < xs.length; j = i++) {
-      if (ys[i] > y !== ys[j] > y && x < ((xs[j] - xs[i]) * (y - ys[i])) / (ys[j] - ys[i]) + xs[i]) {
-        inside = !inside;
-      }
-    }
-    return inside;
-  };
-  const segDistSq = (s, x, y) => {
-    const dx = s.bx - s.ax;
-    const dy = s.by - s.ay;
-    const len2 = dx * dx + dy * dy || 1e-9;
-    const t = Math.max(0, Math.min(1, ((x - s.ax) * dx + (y - s.ay) * dy) / len2));
-    const ex = s.ax + dx * t - x;
-    const ey = s.ay + dy * t - y;
-    return ex * ex + ey * ey;
-  };
-  /** On a mapped path or street (within halfWidthM of its centre line), or inside a square or park. */
-  const isWalkable = (x, y, halfWidthM = 2.5) => {
-    const key = `${Math.floor(x / cellM)}:${Math.floor(y / cellM)}`;
-    for (const s of segGrid.get(key) ?? []) {
-      if (segDistSq(s, x, y) <= halfWidthM * halfWidthM) return true;
-    }
-    for (const a of areaGrid.get(key) ?? []) {
-      if (insidePoly(a, x, y)) return true;
-    }
-    return false;
-  };
-  return { isWalkable };
-}
-
-function buildRoadClearanceIndex(cam, osm) {
-  const cellM = 40;
-  const grid = new Map();
-  const halfWidthForRoad = (hw) => {
-    if (hw === "trunk" || hw === "trunk_link") return 14.5;
-    if (hw === "primary" || hw === "primary_link") return 12.0;
-    if (hw === "secondary" || hw === "secondary_link") return 10.0;
-    if (hw === "tertiary" || hw === "tertiary_link") return 8.2;
-    return 6.8;
-  };
-  const insertSeg = (ax, ay, bx, by, halfWidthM) => {
-    const pad = halfWidthM + 2;
-    const minCx = Math.floor((Math.min(ax, bx) - pad) / cellM);
-    const maxCx = Math.floor((Math.max(ax, bx) + pad) / cellM);
-    const minCy = Math.floor((Math.min(ay, by) - pad) / cellM);
-    const maxCy = Math.floor((Math.max(ay, by) + pad) / cellM);
-    const seg = { ax, ay, bx, by, halfWidthSq: halfWidthM * halfWidthM };
-    for (let cy = minCy; cy <= maxCy; cy++) {
-      for (let cx = minCx; cx <= maxCx; cx++) {
-        const key = `${cx}:${cy}`;
-        let list = grid.get(key);
-        if (!list) {
-          list = [];
-          grid.set(key, list);
-        }
-        list.push(seg);
-      }
-    }
-  };
-  const indexWays = (ways, widthFn) => {
-    for (const w of ways ?? []) {
-      const halfW = widthFn(w);
-      for (let i = 0; i < w.nodes.length - 1; i++) {
-        const ca = osm.nodes[String(w.nodes[i])];
-        const cb = osm.nodes[String(w.nodes[i + 1])];
-        if (!ca || !cb) continue;
-        const la = wgs84ToLocal(cam, ca[0], ca[1], 0);
-        const lb = wgs84ToLocal(cam, cb[0], cb[1], 0);
-        insertSeg(la[0], la[1], lb[0], lb[1], halfW);
-      }
-    }
-  };
-  indexWays(osm.roadWays, (w) => halfWidthForRoad(w.highway));
-  indexWays(osm.railWays, () => 10.5);
-
-  const isClearOfAllRoads = (lx, ly) => {
-    const cx = Math.floor(lx / cellM);
-    const cy = Math.floor(ly / cellM);
-    for (let dy = -1; dy <= 1; dy++) {
-      for (let dx = -1; dx <= 1; dx++) {
-        const list = grid.get(`${cx + dx}:${cy + dy}`);
-        if (!list) continue;
-        for (const s of list) {
-          const abx = s.bx - s.ax;
-          const aby = s.by - s.ay;
-          const abLenSq = abx * abx + aby * aby;
-          let t = 0;
-          if (abLenSq > 1e-6) {
-            t = Math.max(0, Math.min(1, ((lx - s.ax) * abx + (ly - s.ay) * aby) / abLenSq));
-          }
-          const px = s.ax + abx * t;
-          const py = s.ay + aby * t;
-          const distSq = (lx - px) * (lx - px) + (ly - py) * (ly - py);
-          if (distSq < s.halfWidthSq) {
-            return false;
-          }
-        }
-      }
-    }
-    return true;
-  };
-  return { isClearOfAllRoads };
-}
-
 function hashStr32(str) {
   let h = 2166136261 >>> 0;
   for (let i = 0; i < str.length; i++) {
@@ -1699,6 +1542,41 @@ const insideImagePoly = (poly, x, y) => {
  */
 const isCanopyPaint = (r, g, b) => g > r + 14 && g > b + 14 && Math.max(r, g, b) < 150;
 
+/** Luminance of the full-resolution drawing (illustrated level 14) at an image pixel. */
+function buildDrawingLuma(rootDir) {
+  const dir = path.join(rootDir, "viewer", "public", "releases", "full-yokohama-v1", "illustrated_files", "14");
+  const cache = new Map();
+  return (px, py) => {
+    const ix = Math.floor(px);
+    const iy = Math.floor(py);
+    if (ix < 0 || iy < 0) return 255;
+    const tx = Math.floor(ix / 512);
+    const ty = Math.floor(iy / 512);
+    const key = `${tx}_${ty}`;
+    let tile = cache.get(key);
+    if (tile === undefined) {
+      tile = null;
+      const file = path.join(dir, `${key}.png`);
+      if (fs.existsSync(file)) {
+        const png = decodePngRgba(fs.readFileSync(file));
+        const luma = new Uint8Array(png.width * png.height);
+        for (let i = 0; i < luma.length; i++) {
+          const o = i * png.bpp;
+          luma[i] = (0.299 * png.data[o] + 0.587 * png.data[o + 1] + 0.114 * png.data[o + 2]) | 0;
+        }
+        tile = { luma, width: png.width, height: png.height };
+      }
+      cache.set(key, tile);
+    }
+    if (!tile) return 255;
+    // tiles after the first column/row start with one pixel of overlap
+    const x = ix - tx * 512 + (tx ? 1 : 0);
+    const y = iy - ty * 512 + (ty ? 1 : 0);
+    if (x >= tile.width || y >= tile.height) return 255;
+    return tile.luma[y * tile.width + x];
+  };
+}
+
 function buildCanopyGuard(rootDir) {
   const tileDir = path.join(
     rootDir,
@@ -1755,12 +1633,51 @@ function buildCanopyGuard(rootDir) {
   return { isBuried, tileCount: () => cache.size };
 }
 
-function buildPedestrians(cam, osm, depthTiles, roadClearance, previewPng, scaleToPreview, buildingOcclusion, walkable, canopyGuard) {
-  const rng = mulberry32(20261125);
+/**
+ * Station forecourts draw the biggest crowds: people per station name, shared between the
+ * operators' entries of the same name. Busier stations also spread wider.
+ */
+const STATION_CROWDS = {
+  横浜: { n: 2980, radiusM: 340 },
+  桜木町: { n: 770, radiusM: 190 },
+  関内: { n: 670, radiusM: 190 },
+  みなとみらい: { n: 540, radiusM: 170 },
+  "元町・中華街": { n: 540, radiusM: 170 },
+  石川町: { n: 380, radiusM: 150 },
+  馬車道: { n: 370, radiusM: 150 },
+  日本大通り: { n: 350, radiusM: 150 },
+  伊勢佐木長者町: { n: 320, radiusM: 150 },
+  東神奈川: { n: 290, radiusM: 150 },
+  日ノ出町: { n: 240, radiusM: 140 },
+  新高島: { n: 220, radiusM: 140 },
+  高島町: { n: 190, radiusM: 130 },
+  黄金町: { n: 190, radiusM: 130 },
+  戸部: { n: 180, radiusM: 130 },
+  天王町: { n: 180, radiusM: 130 },
+  阪東橋: { n: 180, radiusM: 130 },
+  平沼橋: { n: 160, radiusM: 130 },
+  反町: { n: 160, radiusM: 130 },
+  吉野町: { n: 160, radiusM: 130 },
+  京急東神奈川: { n: 160, radiusM: 130 },
+  山手: { n: 160, radiusM: 130 },
+  西横浜: { n: 140, radiusM: 130 },
+  神奈川: { n: 130, radiusM: 120 },
+  南太田: { n: 130, radiusM: 120 },
+  蒔田: { n: 130, radiusM: 120 },
+  三ツ沢上町: { n: 110, radiusM: 120 },
+  三ツ沢下町: { n: 110, radiusM: 120 },
+};
+
+function buildPedestrians(cam, osm, streets, walkable, walkMask, depthTiles, previewPng, scaleToPreview, buildingOcclusion, canopyGuard) {
+  const rng = mulberry32(20261217);
   const grid = new Set();
   const points = [];
+  const rejected = new Map();
+  const note = (why) => rejected.set(why, (rejected.get(why) ?? 0) + 1);
+  const MAX_PEOPLE = 28000;
 
-  const pushPerson = (lon, lat, elevM, colorIdx, poseIdx, allowDeck = false, needWalkable = false) => {
+  const pushPerson = (lon, lat, elevM, colorIdx, poseIdx, allowDeck = false) => {
+    if (points.length / 4 >= MAX_PEOPLE) return false;
     const raw = wgs84ToImage(cam, lon, lat, elevM);
     // check the point exactly as it will be stored (0.1 px), so the audit below sees the same pixel
     const img = { px: Number(raw.px.toFixed(1)), py: Number(raw.py.toFixed(1)) };
@@ -1774,148 +1691,150 @@ function buildPedestrians(cam, osm, depthTiles, roadClearance, previewPng, scale
     }
     // never stand on a painted roof the data footprints miss (see ROOF_EXCLUSION_POLYS)
     for (const poly of ROOF_EXCLUSION_POLYS) {
-      if (insideImagePoly(poly, img.px, img.py)) return false;
+      if (insideImagePoly(poly, img.px, img.py)) return note("painted roof"), false;
     }
-    const cell = `${Math.floor(img.px / 10)}:${Math.floor(img.py / 10)}`;
+    const cell = `${Math.floor(img.px / 6)}:${Math.floor(img.py / 6)}`;
     if (grid.has(cell)) return false;
 
-    if (depthTiles.hasForbiddenSurfaceNearby(img.px, img.py, allowDeck)) {
-      return false;
-    }
+    const why = walkMask.reject(img.px, img.py, allowDeck);
+    if (why) return note(why), false;
+    if (depthTiles.hasForbiddenSurfaceNearby(img.px, img.py, allowDeck)) return note("surface data"), false;
     const loc = wgs84ToLocal(cam, lon, lat, elevM);
-    if (!roadClearance.isClearOfAllRoads(loc[0], loc[1])) {
-      return false;
-    }
     // not on a roof or behind a building where the drawing shows wall (decks like Osanbashi's
     // rooftop plaza are public ground on purpose, and the pilot's depth data already covers them)
-    if (!allowDeck && buildingOcclusion?.isCovered(loc[0], loc[1], 0)) {
-      return false;
-    }
-    if (needWalkable && walkable && !walkable.isWalkable(loc[0], loc[1])) {
-      return false;
-    }
+    if (!allowDeck && buildingOcclusion?.isCovered(loc[0], loc[1], 0)) return note("behind a building"), false;
     if (!allowDeck && isWaterPixel(previewPng, img.px * scaleToPreview, img.py * scaleToPreview).ok) {
-      return false;
+      return note("painted water"), false;
     }
     // foliage buries the illustrated body: keep grove fringes, clear crown interiors
-    if (!allowDeck && canopyGuard && canopyGuard.isBuried(img.px, img.py)) {
-      return false;
-    }
+    if (!allowDeck && canopyGuard && canopyGuard.isBuried(img.px, img.py)) return note("in a tree"), false;
 
     grid.add(cell);
     const depthM = localToDepthM(cam, loc);
     const packed = (colorIdx & 7) + ((poseIdx & 3) << 3);
-    points.push(
-      Number(img.px.toFixed(1)),
-      Number(img.py.toFixed(1)),
-      Number(depthM.toFixed(2)),
-      packed,
-    );
+    points.push(img.px, img.py, Number(depthM.toFixed(2)), packed);
     return true;
   };
-
-  // 1. Vibrant Yokohama pedestrian plazas, decks & parks (strictly checked against roads & buildings)
-  const hotspots = [
-    { lon: 139.6429, lat: 35.4526, radLon: 0.0009, radLat: 0.00065, elevM: 2.2, n: 320, allowDeck: false }, // Red Brick Courtyard
-    { lon: 139.6478, lat: 35.4517, radLon: 0.0006, radLat: 0.00045, elevM: 6.5, n: 220, allowDeck: true },  // Osanbashi Deck
-    { lon: 139.6496, lat: 35.4465, radLon: 0.0018, radLat: 0.0008, elevM: 2.2, n: 360, allowDeck: false },  // Yamashita Park
-    { lon: 139.6435, lat: 35.4553, radLon: 0.0007, radLat: 0.0005, elevM: 2.5, n: 180, allowDeck: false },   // Hammerhead Terrace
-    { lon: 139.6448, lat: 35.4501, radLon: 0.0007, radLat: 0.0005, elevM: 2.2, n: 160, allowDeck: false },   // Zou-no-Hana Park
-    { lon: 139.6316, lat: 35.4548, radLon: 0.0010, radLat: 0.0007, elevM: 2.4, n: 280, allowDeck: false },  // Nippon Maru / Landmark Plaza
-    { lon: 139.6336, lat: 35.4566, radLon: 0.0009, radLat: 0.0007, elevM: 2.4, n: 230, allowDeck: false },   // Queen's Square / MARK IS
-    { lon: 139.6371, lat: 35.4596, radLon: 0.0012, radLat: 0.0009, elevM: 2.2, n: 240, allowDeck: false },   // Rinko Park
-    { lon: 139.6458, lat: 35.4429, radLon: 0.0012, radLat: 0.0008, elevM: 2.2, n: 300, allowDeck: false },  // Chinatown
-    { lon: 139.6401, lat: 35.4434, radLon: 0.0010, radLat: 0.0008, elevM: 2.2, n: 220, allowDeck: false },   // Yokohama Park
-    { lon: 139.6226, lat: 35.4658, radLon: 0.0012, radLat: 0.0009, elevM: 2.4, n: 320, allowDeck: false },  // Yokohama Sta.
-    { lon: 139.6312, lat: 35.4512, radLon: 0.0008, radLat: 0.0006, elevM: 2.4, n: 220, allowDeck: false },   // Sakuragicho Sta.
-    { lon: 139.6266, lat: 35.4666, radLon: 0.0007, radLat: 0.0005, elevM: 2.8, n: 150, allowDeck: false },   // Bay Quarter
-    { lon: 139.6275, lat: 35.4608, radLon: 0.0012, radLat: 0.0009, elevM: 2.2, n: 200, allowDeck: false },   // Takashima Central Park
-  ];
-
-  for (const h of hotspots) {
+  /** A person and, now and then, a companion a step away. */
+  const pushGroup = (lon, lat, elevM, allowDeck, companionChance) => {
+    const poseIdx = Math.floor(rng() * 4);
+    if (!pushPerson(lon, lat, elevM, Math.floor(rng() * 8), poseIdx, allowDeck)) return 0;
+    if (rng() >= companionChance) return 1;
+    const a = rng() * Math.PI * 2;
+    const ok = pushPerson(lon + (Math.cos(a) * 1.4) / 90600, lat + (Math.sin(a) * 1.4) / 111000, elevM, Math.floor(rng() * 8), (poseIdx + 1) & 3, allowDeck);
+    return ok ? 2 : 1;
+  };
+  const crowd = (lon, lat, radLon, radLat, elevM, n, allowDeck, centreWeighted) => {
     let placed = 0;
-    // dense districts reject most random spots (they land on buildings): keep trying for open ground
-    for (let attempt = 0; attempt < h.n * 32 && placed < h.n; attempt++) {
+    // most random spots land on buildings or carriageways: keep trying for open ground
+    for (let attempt = 0; attempt < n * 90 && placed < n; attempt++) {
       const a = rng() * Math.PI * 2;
-      const r = Math.sqrt(rng());
-      const lon = h.lon + Math.cos(a) * h.radLon * r;
-      const lat = h.lat + Math.sin(a) * h.radLat * r;
-      const colIdx = Math.floor(rng() * 8);
-      const poseIdx = Math.floor(rng() * 4);
-      if (pushPerson(lon, lat, h.elevM, colIdx, poseIdx, h.allowDeck, !h.allowDeck)) {
-        placed++;
-        if (rng() < 0.25 && placed < h.n) {
-          const companionA = rng() * Math.PI * 2;
-          const partnerLon = lon + (Math.cos(companionA) * 1.4) / 90600;
-          const partnerLat = lat + (Math.sin(companionA) * 1.4) / 111000;
-          if (pushPerson(partnerLon, partnerLat, h.elevM, Math.floor(rng() * 8), (poseIdx + 1) & 3, h.allowDeck, !h.allowDeck)) {
-            placed++;
+      const r = centreWeighted ? rng() : Math.sqrt(rng());
+      placed += pushGroup(lon + Math.cos(a) * radLon * r, lat + Math.sin(a) * radLat * r, elevM, allowDeck, 0.3);
+    }
+    return placed;
+  };
+
+  // 1. Plazas, decks, parks and shopping streets
+  const hotspots = [
+    { lon: 139.6429, lat: 35.4526, radLon: 0.0009, radLat: 0.00065, elevM: 2.2, n: 420, allowDeck: false }, // Red Brick Courtyard
+    { lon: 139.6478, lat: 35.4517, radLon: 0.0006, radLat: 0.00045, elevM: 6.5, n: 260, allowDeck: true }, // Osanbashi Deck
+    { lon: 139.6496, lat: 35.4465, radLon: 0.0018, radLat: 0.0008, elevM: 2.2, n: 460, allowDeck: false }, // Yamashita Park
+    { lon: 139.6435, lat: 35.4553, radLon: 0.0007, radLat: 0.0005, elevM: 2.5, n: 220, allowDeck: false }, // Hammerhead Terrace
+    { lon: 139.6448, lat: 35.4501, radLon: 0.0007, radLat: 0.0005, elevM: 2.2, n: 200, allowDeck: false }, // Zou-no-Hana Park
+    { lon: 139.6316, lat: 35.4548, radLon: 0.001, radLat: 0.0007, elevM: 2.4, n: 380, allowDeck: false }, // Nippon Maru / Landmark Plaza
+    { lon: 139.6336, lat: 35.4566, radLon: 0.0009, radLat: 0.0007, elevM: 2.4, n: 320, allowDeck: false }, // Queen's Square / MARK IS
+    { lon: 139.6371, lat: 35.4596, radLon: 0.0012, radLat: 0.0009, elevM: 2.2, n: 300, allowDeck: false }, // Rinko Park
+    { lon: 139.6458, lat: 35.4429, radLon: 0.0012, radLat: 0.0008, elevM: 2.2, n: 520, allowDeck: false }, // Chinatown
+    { lon: 139.6401, lat: 35.4434, radLon: 0.001, radLat: 0.0008, elevM: 2.2, n: 260, allowDeck: false }, // Yokohama Park
+    { lon: 139.6266, lat: 35.4666, radLon: 0.0007, radLat: 0.0005, elevM: 2.8, n: 200, allowDeck: false }, // Bay Quarter
+    { lon: 139.6275, lat: 35.4608, radLon: 0.0012, radLat: 0.0009, elevM: 2.2, n: 220, allowDeck: false }, // Takashima Central Park
+    { lon: 139.6498, lat: 35.4402, radLon: 0.0016, radLat: 0.0005, elevM: 2.2, n: 260, allowDeck: false }, // Motomachi shopping street
+    { lon: 139.6322, lat: 35.4436, radLon: 0.0016, radLat: 0.0009, elevM: 2.2, n: 300, allowDeck: false }, // Isezakicho Mall
+  ];
+  let hotspotPeople = 0;
+  for (const h of hotspots) {
+    hotspotPeople += crowd(h.lon, h.lat, h.radLon, h.radLat, h.elevM, h.n, h.allowDeck, false);
+  }
+
+  // 2. Station forecourts, densest at the entrances
+  const stationsByName = new Map();
+  for (const s of osm.stations ?? []) {
+    if (!STATION_CROWDS[s.name]) continue;
+    const list = stationsByName.get(s.name) ?? [];
+    list.push(s);
+    stationsByName.set(s.name, list);
+  }
+  let stationPeople = 0;
+  for (const [name, list] of stationsByName) {
+    const { n, radiusM } = STATION_CROWDS[name];
+    for (const s of list) {
+      stationPeople += crowd(s.lon, s.lat, radiusM / 90600, radiusM / 111000, 2.4, Math.round(n / list.length), false, true);
+    }
+  }
+
+  // 3. Sidewalks: just off each carriageway's kerb, either side of the street
+  let sidewalkPeople = 0;
+  if (streets) {
+    const [lon0, lat0] = streets.origin;
+    const lonPerM = 1 / 90600;
+    const latPerM = 1 / 111000;
+    for (const r of streets.carriageways) {
+      const highway = streets.highways[r[0]];
+      if (highway.startsWith("motorway") || r[4] > 0 || r[5] === 1) continue;
+      const halfW = carriagewayWidthM(highway, r[1], r[2] / 10, r[3] === 1) / 2;
+      for (let i = 6; i + 3 < r.length; i += 2) {
+        const a = [lon0 + r[i] / 1e6, lat0 + r[i + 1] / 1e6];
+        const b = [lon0 + r[i + 2] / 1e6, lat0 + r[i + 3] / 1e6];
+        const d = distMeters(cam, a, b);
+        if (d < 6) continue;
+        const ex = (b[0] - a[0]) / lonPerM / d;
+        const ey = (b[1] - a[1]) / latPerM / d;
+        const steps = Math.max(1, Math.floor(d / 6));
+        for (let k = 0; k < steps; k++) {
+          for (const side of [1, -1]) {
+            if (rng() > 0.8) continue;
+            const t = (k + rng()) / steps;
+            // walk out from the kerb until the drawing shows open pavement (sidewalks vary in width)
+            for (let off = halfW + 0.9 + rng() * 0.9; off <= halfW + 6; off += 0.8) {
+              const lon = a[0] + (b[0] - a[0]) * t - ey * side * off * lonPerM;
+              const lat = a[1] + (b[1] - a[1]) * t + ex * side * off * latPerM;
+              const got = pushGroup(lon, lat, 2.2, false, 0.25);
+              sidewalkPeople += got;
+              if (got) break;
+            }
           }
         }
       }
     }
   }
 
-  // 2. Sidewalk pedestrians strictly outside asphalt clearance along city streets
-  const sidewalkOffsetFor = (hw) => {
-    if (hw === "primary") return 13.2 + rng() * 1.6;
-    if (hw === "secondary") return 10.8 + rng() * 1.4;
-    if (hw === "tertiary") return 9.0 + rng() * 1.2;
-    return 7.4 + rng() * 1.0;
-  };
-  const sidewalkRoads = new Set(["primary", "secondary", "tertiary", "unclassified"]);
-  const offLonPerM = 1 / 90600;
-  const offLatPerM = 1 / 111000;
-
-  for (const w of osm.roadWays) {
-    if (!sidewalkRoads.has(w.highway) || w.bridge === "yes") continue;
-    for (let i = 0; i < w.nodes.length - 1; i++) {
-      if (points.length / 4 >= 6000) break;
-      const ca = osm.nodes[String(w.nodes[i])];
-      const cb = osm.nodes[String(w.nodes[i + 1])];
-      if (!ca || !cb) continue;
-      const d = distMeters(cam, ca, cb);
-      if (d < 8) continue;
-      const count = Math.max(1, Math.floor(d / 14));
-      const la = wgs84ToLocal(cam, ca[0], ca[1], 0);
-      const lb = wgs84ToLocal(cam, cb[0], cb[1], 0);
-      const tx = (lb[0] - la[0]) / d;
-      const ty = (lb[1] - la[1]) / d;
-      const nx = -ty;
-      const ny = tx;
-
-      for (let k = 0; k < count; k++) {
-        if (rng() > 0.85 || points.length / 4 >= 6000) continue;
-        const t = (k + 0.5) / count;
-        let side = (rng() < 0.5 ? 1 : -1) * sidewalkOffsetFor(w.highway);
-        let lon = ca[0] + (cb[0] - ca[0]) * t + nx * side * offLonPerM;
-        let lat = ca[1] + (cb[1] - ca[1]) * t + ny * side * offLatPerM;
-        const colIdx = Math.floor(rng() * 8);
-        const poseIdx = Math.floor(rng() * 3);
-        let placed = pushPerson(lon, lat, 2.2, colIdx, poseIdx, false);
-        if (!placed) {
-          // that side is under a building in the drawing: try the sidewalk across the street
-          side = -side;
-          lon = ca[0] + (cb[0] - ca[0]) * t + nx * side * offLonPerM;
-          lat = ca[1] + (cb[1] - ca[1]) * t + ny * side * offLatPerM;
-          placed = pushPerson(lon, lat, 2.2, colIdx, poseIdx, false);
-        }
-        if (placed && rng() < 0.28) {
-          // Companion walks along sidewalk tangent (never stepping into the street)
-          const stepAlong = (rng() < 0.5 ? 1 : -1) * 1.4;
-          const pLon = lon + tx * stepAlong * offLonPerM;
-          const pLat = lat + ty * stepAlong * offLatPerM;
-          pushPerson(pLon, pLat, 2.2, Math.floor(rng() * 8), (poseIdx + 1) % 3, false);
+  // 4. Footways, pedestrian streets and lanes without a separate sidewalk
+  let walkwayPeople = 0;
+  if (walkable) {
+    const [lon0, lat0] = walkable.origin;
+    for (const line of walkable.ways) {
+      for (let i = 0; i + 3 < line.length; i += 2) {
+        const a = [lon0 + line[i] / 1e6, lat0 + line[i + 1] / 1e6];
+        const b = [lon0 + line[i + 2] / 1e6, lat0 + line[i + 3] / 1e6];
+        const d = distMeters(cam, a, b);
+        const steps = Math.floor(d / 10);
+        for (let k = 0; k < steps; k++) {
+          if (rng() > 0.6) continue;
+          const t = (k + rng()) / steps;
+          const lon = a[0] + (b[0] - a[0]) * t + ((rng() - 0.5) * 2.4) / 90600;
+          const lat = a[1] + (b[1] - a[1]) * t + ((rng() - 0.5) * 2.4) / 111000;
+          walkwayPeople += pushGroup(lon, lat, 2.2, false, 0.2);
         }
       }
     }
   }
 
-  return {
-    schemaVersion: "1.0.0",
-    count: Math.floor(points.length / 4),
-    points,
-  };
+  const count = Math.floor(points.length / 4);
+  console.log(
+    `[fleet] pedestrians: ${count} (plazas ${hotspotPeople}, stations ${stationPeople}, sidewalks ${sidewalkPeople}, walkways ${walkwayPeople}); rejected: ${[...rejected].sort((x, y) => y[1] - x[1]).map(([k, v]) => `${k} ${v}`).join(", ")}`,
+  );
+  return { schemaVersion: "1.0.0", count, points };
 }
 
 function main() {
@@ -1955,7 +1874,6 @@ function main() {
 
   const roadGraph = buildRoadGraph(cam, osm);
   const depthTiles = loadDepthTiles(releaseDir, cam);
-  const roadClearance = buildRoadClearanceIndex(cam, osm);
 
   // Real OSM waterfront road corridors routed strictly along connected OSM surface streets
   const SHINKO_BB01_WAYPOINTS = [
@@ -2595,17 +2513,38 @@ function main() {
   const streetlights = buildCityStreetlights(cam, osm, previewPng, scaleToPreview);
   const ambientTraffic = buildAmbientTraffic(cam, osm, previewPng, scaleToPreview);
   const buildingOcclusion = buildBuildingOcclusionIndex(rootDir, cam);
-  const walkable = buildWalkableIndex(rootDir, cam);
   const canopyGuard = buildCanopyGuard(rootDir);
+  const readData = (name) => {
+    const p = path.join(rootDir, "data", name);
+    if (fs.existsSync(p)) return JSON.parse(fs.readFileSync(p, "utf8"));
+    console.warn(`[fleet] data/${name} missing: run tools/fetch-yokohama-osm-buildings.mjs`);
+    return null;
+  };
+  const streets = readData("yokohama-osm-streets.json");
+  const walkable = readData("yokohama-osm-walkable.json");
+  const tMask = Date.now();
+  const walkMask = buildWalkMask({
+    cam,
+    wgs84ToLocal: (lon, lat, z) => wgs84ToLocal(cam, lon, lat, z),
+    localToImage: (loc) => localToImage(cam, loc),
+    sampleKind: depthTiles.sampleKind,
+    streets,
+    walkable,
+    railWays: osm.railWays,
+    nodes: osm.nodes,
+    lumaAt: buildDrawingLuma(rootDir),
+  });
+  console.log(`[fleet] walk mask ${walkMask.width}x${walkMask.height} in ${Date.now() - tMask} ms: ${JSON.stringify(walkMask.stats())}`);
   const pedestrians = buildPedestrians(
     cam,
     osm,
+    streets,
+    walkable,
+    walkMask,
     depthTiles,
-    roadClearance,
     previewPng,
     scaleToPreview,
     buildingOcclusion,
-    walkable,
     canopyGuard,
   );
   console.log(`[fleet] canopy guard used ${canopyGuard.tileCount()} illustrated tiles`);
@@ -2622,6 +2561,8 @@ function main() {
     if (depthTiles.hasForbiddenSurfaceNearby(px, py, allowDeck)) {
       throw new Error(`Pedestrian audit failed: nearby ROAD/WATER/BUILDING at (${px}, ${py})`);
     }
+    const why = walkMask.reject(px, py, allowDeck);
+    if (why) throw new Error(`Pedestrian audit failed: ${why} at (${px}, ${py})`);
   }
 
   fs.writeFileSync(synPath, `${JSON.stringify(synOut, null, 2)}\n`, "utf8");

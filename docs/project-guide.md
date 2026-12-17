@@ -24,7 +24,7 @@
   - **5 real-track railway lines** (`JK` Keihin-Tohoku / Negishi, `JT` Tokaido, `JO` Yokosuka / Shonan-Shinjuku, `KK` Keikyu Main with Nogeyama Tunnel hiding, `SO` Sotetsu Main) powered by [`api/trains.js`](../api/trains.js) (ODPT live feed + real-time timetable fallback) with clickable badges and detail cards.
 - **Small SF-inspired simulated street traffic & sidewalk pedestrians**:
   - **832 intersection-split directed OSM road edges** with green/yellow/all-red signal cycles and all-way stops, car-following queues, corner slowdowns, Japanese left-hand multi-lane driving, morning/evening rush-hour & late-night density variation, up to 420 visible 3D vehicles (9 sedan colors, Yokohama taxis, white vans, box trucks, autonomous roof-pod sedans), close-zoom comic ink outlines, Gaussian headlights & brake-reactive taillights, and low-opacity building-occlusion ghosting for live buses and trains.
-  - **2,650 illustrated miniature pedestrians** verified strictly onto sidewalks, plazas, and waterfront decks (`0` on roadways, railway tracks, buildings, or harbor water via 24-tile depth `surfaceKind` and citywide OSM road/rail clearance checks). Citywide OSM building silhouettes (`data/yokohama-osm-buildings.json`, 32,894 footprints with heights) keep them off rooftops and out of ground the drawing paints as wall, and busy districts only place people on mapped footways, streets, squares and parks (`data/yokohama-osm-walkable.json`).
+  - **About 23,000 illustrated miniature pedestrians**, densest at station forecourts (about 1,800 within 300 m of Yokohama Station) and in plazas and shopping streets. Everyone stands on a sidewalk, footway, square or deck. `tools/pedestrian-walk-mask.mjs` builds a city-wide mask from the 24-tile depth `surfaceKind`, OSM carriageways (including residential streets and bus lanes) sized by class and lane count, rail lines, viaducts, car parks and bus terminals (`data/yokohama-osm-streets.json`), and mapped walkable space (`data/yokohama-osm-walkable.json`). It also reads the drawing itself, so nobody stands on a painted outline, on a roof ringed by outlines, behind a painted building, or on the median of a dual carriageway. Citywide OSM building silhouettes (`data/yokohama-osm-buildings.json`, 32,894 footprints with heights) keep people out of ground the drawing paints as wall.
 - **Live JST solar lighting, night streetlights & live weather**:
   - Real-time JST clock and solar altitude lighting (day, golden hour, dusk, deep night) with **1,600 city-wide OSM streetlights**.
   - Live Yokohama weather via [`api/weather.js`](../api/weather.js) (Open-Meteo), real-time temperature/status readout, animated diagonal falling rain streaks, and manual Weather toggle (`Auto / Clear / Rain` or `?weather=rain`).
@@ -258,13 +258,23 @@ CRITICAL RULES:
 ## Run the viewer locally and build the map
 
 ```powershell
+# Upscale the 1024 px drawings 4x with Real-ESRGAN (realesrgan-x4plus) into data/drawn-tiles-hires/ (gitignored).
+# Needs realesrgan-ncnn-vulkan v0.2.5.0 in ~/.cache/realesrgan/bin or REALESRGAN_BIN, and a Vulkan GPU.
+# Without it build:full falls back to stretching the drawings, and close zoom looks soft.
+node tools/upscale-drawn-tiles.mjs
+
 # Build the 24-tile panorama (15488x5888 DZI, half-resolution data tiles, QA, and preview)
 npm.cmd run build:full
 
-# Fetch OSM building footprints and walkable space used to place pedestrians
+# Lightly sharpen the full-resolution level and rebuild the lower levels from it
+node tools/sharpen-illustrated-dzi.mjs
+
+# Fetch OSM buildings, walkable space, and carriageways / car parks / bus terminals used to place pedestrians
+# (--streets-only or --walkable-only refetch just one file)
 node tools/fetch-yokohama-osm-buildings.mjs
 
-# Regenerate OSM-routed buses, harbor ships, 5 rail lines, 832 traffic edges, 1600 streetlights & 2650 sidewalk pedestrians
+# Regenerate OSM-routed buses, harbor ships, 5 rail lines, 832 traffic edges, 1600 streetlights & about 23,000 pedestrians
+# (reads the sharpened full-resolution tiles, so run it after the sharpen step)
 node tools/generate-yokohama-fleet.mjs
 
 # Enrich bilingual landmarks & POIs (49 landmarks / 446 POIs)

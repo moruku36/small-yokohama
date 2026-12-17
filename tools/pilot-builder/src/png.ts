@@ -168,6 +168,57 @@ export function decodePngRgba(buffer: Uint8Array): {
   return { width, height, data: out };
 }
 
+/**
+ * Resizes RGBA by averaging every source pixel that falls in each destination pixel (box filter
+ * with fractional coverage). Use it to shrink: bilinear skips pixels and aliases thin ink lines.
+ * Falls back to bilinear when enlarging.
+ */
+export function resizeRgbaArea(
+  src: Uint8Array,
+  srcW: number,
+  srcH: number,
+  dstW: number,
+  dstH: number,
+): Uint8Array {
+  if (dstW >= srcW || dstH >= srcH) return resizeRgbaBilinear(src, srcW, srcH, dstW, dstH);
+  // horizontal pass into float rows, then vertical pass
+  const xr = srcW / dstW;
+  const yr = srcH / dstH;
+  const tmp = new Float32Array(dstW * srcH * 4);
+  for (let x = 0; x < dstW; x++) {
+    const a = x * xr;
+    const b = a + xr;
+    for (let sx = Math.floor(a); sx < Math.min(srcW, Math.ceil(b)); sx++) {
+      const w = (Math.min(b, sx + 1) - Math.max(a, sx)) / xr;
+      if (w <= 0) continue;
+      for (let y = 0; y < srcH; y++) {
+        const s = (y * srcW + sx) * 4;
+        const d = (y * dstW + x) * 4;
+        tmp[d] = tmp[d]! + src[s]! * w;
+        tmp[d + 1] = tmp[d + 1]! + src[s + 1]! * w;
+        tmp[d + 2] = tmp[d + 2]! + src[s + 2]! * w;
+        tmp[d + 3] = tmp[d + 3]! + src[s + 3]! * w;
+      }
+    }
+  }
+  const out = new Uint8Array(dstW * dstH * 4);
+  const acc = new Float32Array(dstW * 4);
+  for (let y = 0; y < dstH; y++) {
+    const a = y * yr;
+    const b = a + yr;
+    acc.fill(0);
+    for (let sy = Math.floor(a); sy < Math.min(srcH, Math.ceil(b)); sy++) {
+      const w = (Math.min(b, sy + 1) - Math.max(a, sy)) / yr;
+      if (w <= 0) continue;
+      const row = sy * dstW * 4;
+      for (let i = 0; i < dstW * 4; i++) acc[i] = acc[i]! + tmp[row + i]! * w;
+    }
+    const o = y * dstW * 4;
+    for (let i = 0; i < dstW * 4; i++) out[o + i] = Math.max(0, Math.min(255, Math.round(acc[i]!)));
+  }
+  return out;
+}
+
 export function resizeRgbaBilinear(
   src: Uint8Array,
   srcW: number,
