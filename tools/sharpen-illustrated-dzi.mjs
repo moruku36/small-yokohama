@@ -309,24 +309,21 @@ function writeLevelTiles(level, width, height, rgb) {
   return count;
 }
 
-function main() {
-  const t0 = performance.now();
-  // 1. Reconstruct native 7744 x 2944 canvas from Level 13 DZI tiles
-  const cols13 = Math.ceil(LEVEL13_W / TILE_SIZE); // 16
-  const rows13 = Math.ceil(LEVEL13_H / TILE_SIZE); // 6
-  const level13Canvas = new Uint8Array(LEVEL13_W * LEVEL13_H * 3);
-  const dir13 = path.join(FILES_ROOT, "13");
-
-  for (let row = 0; row < rows13; row++) {
+function readLevelCanvas(level, width, height) {
+  const cols = Math.ceil(width / TILE_SIZE);
+  const rows = Math.ceil(height / TILE_SIZE);
+  const canvas = new Uint8Array(width * height * 3);
+  const dir = path.join(FILES_ROOT, String(level));
+  for (let row = 0; row < rows; row++) {
     const yStart = Math.max(0, row * TILE_SIZE - OVERLAP);
     const yInterior0 = row * TILE_SIZE;
-    const yInterior1 = Math.min(LEVEL13_H, (row + 1) * TILE_SIZE);
-    for (let col = 0; col < cols13; col++) {
+    const yInterior1 = Math.min(height, (row + 1) * TILE_SIZE);
+    for (let col = 0; col < cols; col++) {
       const xStart = Math.max(0, col * TILE_SIZE - OVERLAP);
       const xInterior0 = col * TILE_SIZE;
-      const xInterior1 = Math.min(LEVEL13_W, (col + 1) * TILE_SIZE);
+      const xInterior1 = Math.min(width, (col + 1) * TILE_SIZE);
       const { width: tw, height: th, rgb } = decodePngRgb(
-        fs.readFileSync(path.join(dir13, `${col}_${row}.png`)),
+        fs.readFileSync(path.join(dir, `${col}_${row}.png`)),
       );
       const skipLeft = xInterior0 - xStart;
       const skipTop = yInterior0 - yStart;
@@ -334,47 +331,44 @@ function main() {
       const copyH = Math.min(yInterior1 - yInterior0, th - skipTop);
       for (let ly = 0; ly < copyH; ly++) {
         const srcOff = ((skipTop + ly) * tw + skipLeft) * 3;
-        const dstOff = ((yInterior0 + ly) * LEVEL13_W + xInterior0) * 3;
-        level13Canvas.set(rgb.subarray(srcOff, srcOff + copyW * 3), dstOff);
+        const dstOff = ((yInterior0 + ly) * width + xInterior0) * 3;
+        canvas.set(rgb.subarray(srcOff, srcOff + copyW * 3), dstOff);
       }
     }
   }
-  console.log(
-    `[sharpen-dzi] Reconstructed level 13 (${LEVEL13_W}x${LEVEL13_H}) in ${(performance.now() - t0).toFixed(0)} ms`,
-  );
+  return canvas;
+}
 
-  // 2. Upscale 7744x2944 -> 15488x5888 with separable Catmull-Rom bicubic
-  const tUp = performance.now();
-  const up14 = upscale2xCatmullRomRgb(level13Canvas, LEVEL13_W, LEVEL13_H, FULL_W, FULL_H);
-  console.log(
-    `[sharpen-dzi] Catmull-Rom 2x upscale (${FULL_W}x${FULL_H}) in ${(performance.now() - tUp).toFixed(0)} ms`,
-  );
+function main() {
+  const t0 = performance.now();
+  // Level 14 is built from the 4x upscaled drawings (tools/upscale-drawn-tiles.mjs), so it holds
+  // real detail: sharpen it lightly and derive every smaller level from it. (Without the upscaled
+  // drawings, `--legacy` rebuilds level 14 from level 13 with Catmull-Rom as before.)
+  const legacy = process.argv.includes("--legacy");
+  let full;
+  if (legacy) {
+    const level13 = readLevelCanvas(13, LEVEL13_W, LEVEL13_H);
+    full = upscale2xCatmullRomRgb(level13, LEVEL13_W, LEVEL13_H, FULL_W, FULL_H);
+  } else {
+    full = readLevelCanvas(14, FULL_W, FULL_H);
+  }
+  console.log(`[sharpen-dzi] Read level 14 source (${FULL_W}x${FULL_H}) in ${(performance.now() - t0).toFixed(0)} ms`);
 
-  // 3. Apply edge-directed Ligne-Claire sharpening to Level 14
-  const tSh = performance.now();
-  const sharp14 = sharpenLuminanceLigneClaire(up14, FULL_W, FULL_H, {
-    usmGain: 0.55,
-    shockGain: 0.22,
-    maxDelta: 38,
-    haloTol: 6,
-  });
-  console.log(
-    `[sharpen-dzi] Edge-directed Level 14 sharpening in ${(performance.now() - tSh).toFixed(0)} ms`,
-  );
-
+  const sharp14 = sharpenLuminanceLigneClaire(full, FULL_W, FULL_H, legacy
+    ? { usmGain: 0.55, shockGain: 0.22, maxDelta: 38, haloTol: 6 }
+    : { usmGain: 0.3, shockGain: 0.06, maxDelta: 22, haloTol: 3 });
   const count14 = writeLevelTiles(14, FULL_W, FULL_H, sharp14);
-  console.log(`[sharpen-dzi] Wrote Level 14: ${count14} tiles`);
+  console.log(`[sharpen-dzi] Wrote level 14: ${count14} tiles`);
 
-  // 4. Gently sharpen Level 13 and rebuild Levels 12..0 by 2x2 box downsampling
-  const sharp13 = sharpenLuminanceLigneClaire(level13Canvas, LEVEL13_W, LEVEL13_H, {
-    usmGain: 0.20,
+  const down13 = downsample2xBoxRgb(full, FULL_W, FULL_H);
+  const sharp13 = sharpenLuminanceLigneClaire(down13.rgb, down13.width, down13.height, {
+    usmGain: 0.2,
     shockGain: 0.0,
     maxDelta: 22,
     haloTol: 3,
   });
-  let totalTiles = count14 + writeLevelTiles(13, LEVEL13_W, LEVEL13_H, sharp13);
-
-  let cur = { width: LEVEL13_W, height: LEVEL13_H, rgb: sharp13 };
+  let totalTiles = count14 + writeLevelTiles(13, down13.width, down13.height, sharp13);
+  let cur = { width: down13.width, height: down13.height, rgb: sharp13 };
   for (let level = 12; level >= 0; level--) {
     cur = downsample2xBoxRgb(cur.rgb, cur.width, cur.height);
     totalTiles += writeLevelTiles(level, cur.width, cur.height, cur.rgb);

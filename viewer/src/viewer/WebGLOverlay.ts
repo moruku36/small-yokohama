@@ -20,6 +20,7 @@ import type { PlaneMeshKind, ResolvedPlane } from "../data/planeFeed.js";
 import type { DepthTile } from "../data/releaseLoader.js";
 import type { AmbientCarInstance } from "../data/trafficFeed.js";
 import type { RailLineId, ResolvedTrain } from "../data/trainFeed.js";
+import { sortInstancesByX, visibleInstanceRange } from "./instanceCulling.js";
 import type {
   AnimatedPortCall,
   ResolvedVehicle,
@@ -1063,6 +1064,8 @@ export class WebGLOverlay {
   private readonly pedVao: WebGLVertexArrayObject;
   private readonly pedInstanceBuf: WebGLBuffer;
   private pedCount = 0;
+  /** Image x of each uploaded pedestrian, ascending (the buffer is sorted the same way). */
+  private pedXs: Float32Array = new Float32Array(0);
   private readonly lampVao: WebGLVertexArrayObject;
   private readonly lampInstanceBuf: WebGLBuffer;
   private lampCount = 0;
@@ -1447,9 +1450,12 @@ export class WebGLOverlay {
       this.pedCount = 0;
       return;
     }
-    this.pedCount = Math.floor(points.length / 4);
+    // sorted by x so each frame draws only the people inside the view (see drawFrame)
+    const sorted = sortInstancesByX(points, 4);
+    this.pedCount = sorted.count;
+    this.pedXs = sorted.xs;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.pedInstanceBuf);
-    gl.bufferData(gl.ARRAY_BUFFER, points.subarray(0, this.pedCount * 4), gl.STATIC_DRAW);
+    gl.bufferData(gl.ARRAY_BUFFER, sorted.data, gl.STATIC_DRAW);
     gl.bindBuffer(gl.ARRAY_BUFFER, null);
   }
 
@@ -1545,7 +1551,13 @@ export class WebGLOverlay {
     gl.drawArrays(gl.TRIANGLES, 0, 6);
 
     // 1a. Illustrated miniature pedestrians along sidewalks, plazas & piers (strolling & rain umbrellas)
-    if (this.pedCount > 0 && opts.pedAlpha > 0.01) {
+    // a figure reaches about 4 image px either side of its feet, plus its stroll
+    const [pedStart, pedEnd] = visibleInstanceRange(
+      this.pedXs,
+      opts.viewTopLeftImgPx.x - 8,
+      opts.viewBottomRightImgPx.x + 8,
+    );
+    if (pedEnd > pedStart && opts.pedAlpha > 0.01) {
       gl.useProgram(this.pedProg);
       this.bindCommonDepthUniforms(this.pedProg);
       gl.uniform2f(
@@ -1572,7 +1584,11 @@ export class WebGLOverlay {
         opts.skyTintRgb[2],
       );
       gl.bindVertexArray(this.pedVao);
-      gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, this.pedCount);
+      // no base instance in WebGL2: start the instance attribute at the first visible person
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.pedInstanceBuf);
+      gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 16, pedStart * 16);
+      gl.bindBuffer(gl.ARRAY_BUFFER, null);
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, pedEnd - pedStart);
     }
 
     // 1b. City-wide OSM streetlamps along all Yokohama roads & plazas at dusk/night

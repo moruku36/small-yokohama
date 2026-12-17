@@ -9,6 +9,11 @@
 //   (polygons). Some drawn buildings are missing from OSM; requiring walkable ground keeps
 //   people off those too.
 //     { meta, origin, ways: [[x0, y0, x1, y1, ...], ...], areas: [[x0, y0, ...], ...] }
+// - data/yokohama-osm-streets.json: what people must not stand on — carriageways with their
+//   width, lanes and level (expressway viaducts included), and surface car parks, rail yards and
+//   construction sites.
+//     { meta, origin, highways, carriageways: [[hwIdx, lanes, width10, oneway, layer, bridge, x0, y0, ...]],
+//       avoid: [[x0, y0, ...], ...] }
 //
 // Coordinates: x = round((lon - lon0) * 1e6), y = round((lat - lat0) * 1e6) (about 0.1 m steps).
 import fs from "node:fs";
@@ -19,6 +24,7 @@ const ORIGIN = [139.601, 35.427];
 const OUT_PATH = path.resolve("data/yokohama-osm-buildings.json");
 const META_OUT_PATH = path.resolve("data/yokohama-osm-building-meta.json");
 const WALKABLE_OUT_PATH = path.resolve("data/yokohama-osm-walkable.json");
+const STREETS_OUT_PATH = path.resolve("data/yokohama-osm-streets.json");
 
 // The ground the drawing covers (the image corners of full-yokohama-v1 projected onto z = 0,
 // with a 400 px margin so tall buildings just outside the near edge are kept).
@@ -62,6 +68,39 @@ const WALKABLE_QUERY = `[out:json][timeout:180];
   way["place"="square"](${BBOX});
   way["leisure"~"^(park|garden|playground)$"](${BBOX});
   relation["leisure"~"^(park|garden)$"]["type"="multipolygon"](${BBOX});
+);
+out geom qt;`;
+
+const STREET_HIGHWAYS = [
+  "motorway",
+  "motorway_link",
+  "trunk",
+  "trunk_link",
+  "primary",
+  "primary_link",
+  "secondary",
+  "secondary_link",
+  "tertiary",
+  "tertiary_link",
+  "unclassified",
+  // appended: indices above are stored in data/yokohama-osm-streets.json
+  "busway",
+  // only bus and taxi lanes (station terminals), not every driveway
+  "service",
+  // drawn as roads, though often without a separate sidewalk: people keep to the edges
+  "residential",
+  "living_street",
+];
+
+const STREETS_QUERY = `[out:json][timeout:180];
+(
+  way["highway"~"^(${STREET_HIGHWAYS.filter((h) => h !== "service").join("|")})$"]["area"!="yes"]["tunnel"!~"^(yes|building_passage)$"]["layer"!~"^-"](${BBOX});
+  way["amenity"="parking"]["parking"!~"^(underground|multi-storey|rooftop)$"](${BBOX});
+  way["landuse"~"^(railway|construction)$"](${BBOX});
+  way["amenity"~"^(bus_station|taxi)$"](${BBOX});
+  way["highway"="service"]["psv"~"^(yes|designated)$"](${BBOX});
+  way["highway"="service"]["taxi"="yes"](${BBOX});
+  way["highway"="service"]["service"="bus"](${BBOX});
 );
 out geom qt;`;
 
@@ -209,6 +248,56 @@ async function fetchWalkable() {
   );
 }
 
+async function fetchStreets() {
+  const { url, data } = await fetchOverpass(STREETS_QUERY);
+  const carriageways = [];
+  const avoid = [];
+  for (const el of data.elements) {
+    if (el.type !== "way" || !Array.isArray(el.geometry)) continue;
+    const tags = el.tags ?? {};
+    const hwIdx = STREET_HIGHWAYS.indexOf(tags.highway);
+    if (hwIdx >= 0) {
+      const line = encodeLine(el.geometry);
+      if (!line) continue;
+      const lanes = num(tags.lanes);
+      const width = num(tags.width);
+      carriageways.push([
+        hwIdx,
+        Number.isFinite(lanes) && lanes > 0 ? Math.min(12, Math.round(lanes)) : 0,
+        Number.isFinite(width) && width > 0 && width < 80 ? Math.round(width * 10) : 0,
+        tags.oneway === "yes" || tags.oneway === "1" || tags.junction === "roundabout" ? 1 : 0,
+        Number.isFinite(num(tags.layer)) ? Math.max(0, Math.round(num(tags.layer))) : 0,
+        tags.bridge && tags.bridge !== "no" ? 1 : 0,
+        ...line,
+      ]);
+    } else {
+      const ring = encodeRing(el.geometry);
+      if (ring) avoid.push(ring);
+    }
+  }
+  const payload = {
+    meta: {
+      bbox: BBOX.split(",").map(Number),
+      source: url,
+      license: "© OpenStreetMap contributors (ODbL)",
+      fetchedAt: new Date().toISOString(),
+      carriagewayCount: carriageways.length,
+      avoidCount: avoid.length,
+      encoding:
+        "carriageways: [hwIdx, lanes, width*10, oneway, layer, bridge, x0, y0, ...]; avoid: [x0, y0, ...]; x=(lon-origin[0])*1e6, y=(lat-origin[1])*1e6",
+    },
+    origin: ORIGIN,
+    highways: STREET_HIGHWAYS,
+    carriageways,
+    avoid,
+  };
+  fs.writeFileSync(STREETS_OUT_PATH, `${JSON.stringify(payload)}\n`, "utf8");
+  const kb = Math.round(fs.statSync(STREETS_OUT_PATH).size / 1024);
+  console.log(
+    `[fetch-buildings] Wrote ${carriageways.length} carriageways and ${avoid.length} car parks / rail yards / sites / bus terminals to ${path.relative(process.cwd(), STREETS_OUT_PATH)} (${kb} KB)`,
+  );
+}
+
 const HAS_JA = /[\u3040-\u30ff\u3400-\u9fff\uff65-\uff9f]/;
 const LON_E6_TO_M = 1e-6 * Math.cos((35.45 * Math.PI) / 180) * 111320;
 const LAT_E6_TO_M = 1e-6 * 110950;
@@ -345,6 +434,10 @@ async function main() {
     await fetchWalkable();
     return;
   }
+  if (process.argv.includes("--streets-only")) {
+    await fetchStreets();
+    return;
+  }
   const buildingsOnly = process.argv.includes("--buildings-only");
   const { url, data } = await fetchOverpass(QUERY);
   const buildings = [];
@@ -412,6 +505,7 @@ async function main() {
 
   if (!buildingsOnly) {
     await fetchWalkable();
+    await fetchStreets();
   }
 }
 
