@@ -1375,6 +1375,10 @@ function sanitizeCreditField(text: string, lang: Lang): string {
   return text.replace(/（[^）]*[\u3040-\u30ff\u3400-\u9fff][^）]*）/g, "").replace(/\s+/g, " ").trim();
 }
 
+const AUTHOR_NAME = "moruku36";
+const AUTHOR_URL = "https://github.com/moruku36";
+const REPO_URL = "https://github.com/moruku36/small-yokohama";
+
 export function renderCreditAndAboutModal(
   creditEl: HTMLElement,
   modalEl: HTMLElement,
@@ -1384,7 +1388,7 @@ export function renderCreditAndAboutModal(
 ): void {
   const d = getDict(state.lang);
 
-  creditEl.innerHTML = `© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors · <button type="button" id="btn-credit-about" style="padding:0;text-decoration:underline;">${escapeHtml(d.creditAbout)}</button>`;
+  creditEl.innerHTML = `© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors · by <a href="${AUTHOR_URL}" target="_blank" rel="noopener noreferrer">${AUTHOR_NAME}</a> · <button type="button" id="btn-credit-about" style="padding:0;text-decoration:underline;">${escapeHtml(d.creditAbout)}</button>`;
   creditEl.querySelector("#btn-credit-about")?.addEventListener("click", () => {
     handlers.onToggleAbout(true);
   });
@@ -1412,6 +1416,10 @@ export function renderCreditAndAboutModal(
       <div class="card-head" style="position:relative;">
         <h2 style="margin:0;font-size:22px;">${escapeHtml(d.aboutTitle)}</h2>
         <button type="button" class="card-close" id="btn-close-about" aria-label="${escapeHtml(d.closeLabel)}">×</button>
+      </div>
+      <div class="about-author">
+        <span>${escapeHtml(d.aboutMadeBy)}: <a href="${AUTHOR_URL}" target="_blank" rel="noopener noreferrer">${AUTHOR_NAME}</a></span>
+        <a class="about-repo" id="about-repo-link" href="${REPO_URL}" target="_blank" rel="noopener noreferrer">${escapeHtml(d.aboutRepoLink)} ↗</a>
       </div>
       <p style="margin:10px 0 8px;line-height:1.55;">${escapeHtml(d.aboutLead)}</p>
       <p class="card-sub" style="margin:0 0 8px;line-height:1.5;">${escapeHtml(tileMethodNote)}</p>
