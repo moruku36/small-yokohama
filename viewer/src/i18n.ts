@@ -146,6 +146,8 @@ export interface I18nDict {
   skyDescriptions: Record<"day" | "golden" | "twilight" | "night", string>;
   aboutTitle: string;
   aboutLead: string;
+  aboutMadeBy: string;
+  aboutRepoLink: string;
   qaSummary: string;
   tvTourLabel: string;
   compassTip: string;
@@ -344,6 +346,8 @@ const JA: I18nDict = {
   aboutTitle: "Small Yokohama · スモール横浜について",
   aboutLead:
     "横浜・横浜駅〜みなとみらい〜新港〜大さん橋〜中華街・山手の街並みを正投影45度カメラで描き、同じ視点の16-bit奥行きマップと重ねることで、青い連節バス（ベイサイドブルー）が歩道橋や赤レンガ倉庫の裏へ自然に隠れる立体ミニチュア地図です。",
+  aboutMadeBy: "制作",
+  aboutRepoLink: "GitHub でソースコードを見る",
   qaSummary: "自動 QA 検収結果",
   tvTourLabel: "TVツアー巡回中",
   compassTip: "北の方向（右上 · クリックで初期視点へ）",
@@ -542,6 +546,8 @@ const EN: I18nDict = {
   aboutTitle: "About Small Yokohama",
   aboutLead:
     "An illustrated 45-degree orthographic miniature of Yokohama from Yokohama Station and Minato Mirai to Shinko, Osanbashi, Chinatown, and Yamate. A paired 16-bit depth pyramid lets articulated Bayside Blue buses glide behind Red Brick Warehouses and beneath Circle Walk.",
+  aboutMadeBy: "Made by",
+  aboutRepoLink: "View the source on GitHub",
   qaSummary: "Automated QA Check",
   tvTourLabel: "TV tour",
   compassTip: "Compass: north points upper-right · click to reset view",

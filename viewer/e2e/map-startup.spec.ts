@@ -273,6 +273,7 @@ test("keeps home labels calm, reveals more on zoom-in, jumps on Search Enter, an
   await page.keyboard.press("Enter");
   await expect(page.locator("#about-modal")).toBeVisible();
   await expect(page.locator("#btn-close-about")).toBeFocused();
+  await expect(page.locator("#about-repo-link")).toHaveAttribute("href", "https://github.com/moruku36/small-yokohama");
   await page.keyboard.press("Escape");
   await expect(page.locator("#about-modal")).toBeHidden();
   await expect(page.locator("#btn-about")).toBeFocused();

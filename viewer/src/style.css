@@ -1680,6 +1680,33 @@ html[data-theme="dark"] .gmaps-btn.primary:hover {
   font-size: 15.5px;
 }
 
+.about-author {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  margin: 10px 0 2px;
+  font-family: var(--u-sans);
+  font-size: 13px;
+}
+
+.about-author a {
+  color: var(--u-coral);
+  font-weight: 600;
+}
+
+.about-repo {
+  padding: 3px 10px;
+  border: 1px solid var(--u-line);
+  border-radius: 999px;
+  text-decoration: none;
+}
+
+.about-repo:hover,
+.about-repo:focus-visible {
+  background: var(--u-line);
+}
+
 .credit-row {
   padding: 9px 0;
   border-bottom: 1px solid var(--u-line);
