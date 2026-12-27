@@ -1,4 +1,5 @@
 import "./style.css";
+import "./ui/quiz.css";
 import {
   computeYokohamaSun,
   type PoiRecord,
@@ -15,6 +16,8 @@ import {
   type LivePlaneApiPayload,
   type ResolvedPlane,
 } from "./data/planeFeed.js";
+import { QuizRound } from "./data/quizRound.js";
+import { openQuiz } from "./ui/QuizDialog.js";
 import { QuizAnalytics } from "./data/analytics.js";
 import {
   buildQuizShareUrl,
@@ -111,6 +114,9 @@ async function bootstrap(): Promise<void> {
   const barEl = document.getElementById("bar")!;
   const dropEl = document.getElementById("drop")!;
   const toastEl = document.getElementById("toast");
+  const quizDialog = document.querySelector<HTMLDialogElement>("#quiz-round")!;
+  const shareDialog = document.querySelector<HTMLDialogElement>("#share-dialog")!;
+  let round: QuizRound | undefined;
   const cardEl = document.getElementById("card")!;
   const statusEl = document.getElementById("status")!;
   const mapErrorEl = document.getElementById("map-error")!;
@@ -652,12 +658,14 @@ async function bootstrap(): Promise<void> {
     toastEl.hidden = false;
 
     const b = anchorEl?.getBoundingClientRect();
+    toastEl.classList.toggle("unanchored", !b || b.width <= 0);
     if (b && b.width > 0) {
       const w = toastEl.offsetWidth || 220;
       const cx = b.left + b.width * 0.5;
       const x = Math.max(12 + w * 0.5, Math.min(window.innerWidth - 12 - w * 0.5, cx));
       toastEl.style.left = `${Math.round(x)}px`;
-      toastEl.style.top = `${Math.round(b.bottom + 14)}px`;
+      const y = Math.min(b.bottom + 14, window.innerHeight - toastEl.offsetHeight - 10);
+      toastEl.style.top = `${Math.round(Math.max(10, y))}px`;
       toastEl.style.setProperty("--ox", `${Math.round(cx - (x - w * 0.5))}px`);
     } else {
       toastEl.style.left = "";
@@ -786,7 +794,51 @@ async function bootstrap(): Promise<void> {
     focusModalClose("#btn-close-sv", streetViewModalEl);
   };
 
+  async function copyLink(url: string, message: string, anchor?: HTMLElement | null) {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(url);
+        showToast(message, anchor);
+        return true;
+      }
+    } catch {
+      // Clipboard permission can be denied even on HTTPS. Keep the actual link accessible.
+    }
+    shareDialog.querySelector("label")!.textContent =
+      state.lang === "ja" ? "リンクを選択してコピーしてください" : "Select and copy this link";
+    shareDialog.querySelector("button")!.textContent = getDict(state.lang).closeLabel;
+    const input = shareDialog.querySelector("input")!;
+    input.value = url;
+    shareDialog.showModal();
+    input.focus();
+    input.select();
+    return false;
+  }
+
+  quizDialog.onclose = () => {
+    if (state.activeTab === "places") {
+      refreshDrop();
+      dropEl.querySelector<HTMLElement>("#btn-play-quiz")?.focus({ preventScroll: true });
+    } else if (state.activeQuizSlug && state.selected?.kind === "landmark") {
+      refreshUi();
+    }
+  };
+
+  function playQuiz(restart = false) {
+    if (!round || restart) round = new QuizRound();
+    openQuiz(quizDialog, round, state.lang,
+      (spot) => bundle.landmarks.some((l) => l.id === spot.landmarkId),
+      (slug) => {
+        handlers.onStartQuiz?.(slug);
+        cardEl.querySelector<HTMLElement>("#btn-resume-quiz")?.focus({ preventScroll: true });
+      },
+      () => playQuiz(true),
+    );
+  }
+
   const handlers: UiHandlers = {
+    onPlayQuiz: () => playQuiz(),
+    getQuizRound: () => round,
     onSetTab: (tab: DropTab) => {
       stopTv(false);
       state.activeTab = tab;
@@ -823,22 +875,7 @@ async function bootstrap(): Promise<void> {
     onShare: async (anchorEl?: HTMLElement | null) => {
       const url = serializeShareUrl(state, window.location.href, bundle.camera);
       window.history.replaceState(null, "", url);
-      if (navigator.clipboard?.writeText) {
-        try {
-          await navigator.clipboard.writeText(url);
-        } catch {
-          showToast(
-            state.lang === "en" ? "Link ready in the address bar" : "URLをアドレスバーに反映しました",
-            anchorEl,
-          );
-          return true;
-        }
-      }
-      showToast(
-        state.lang === "en" ? "Copied your current view to clipboard." : "この視点のURLをコピーしました",
-        anchorEl,
-      );
-      return true;
+      return copyLink(url, state.lang === "en" ? "Copied your current view to clipboard." : "この視点のURLをコピーしました", anchorEl);
     },
     onToggleAbout: (open: boolean) => {
       if (open) {
@@ -1034,16 +1071,7 @@ async function bootstrap(): Promise<void> {
       if (!q) return false;
       analytics.trackQuizShare(q.slug, state.lang, isCompactViewport());
       const shareUrl = buildQuizShareUrl(window.location.origin, q.slug, { lang: state.lang });
-      if (navigator.clipboard?.writeText) {
-        try {
-          await navigator.clipboard.writeText(shareUrl);
-        } catch {
-          showToast(getDict(state.lang).quizShareCopied, anchorEl);
-          return true;
-        }
-      }
-      showToast(getDict(state.lang).quizShareCopied, anchorEl);
-      return true;
+      return copyLink(shareUrl, getDict(state.lang).quizShareCopied, anchorEl);
     },
     onSelectLandmarkId: (id: string) => {
       stopTv(false);
@@ -1257,6 +1285,7 @@ async function bootstrap(): Promise<void> {
   });
 
   const handleKeydown = (e: KeyboardEvent) => {
+    if (quizDialog.open || shareDialog.open || e.isComposing || e.defaultPrevented) return;
     if (
       e.target instanceof HTMLInputElement ||
       e.target instanceof HTMLSelectElement ||
@@ -1277,9 +1306,8 @@ async function bootstrap(): Promise<void> {
 
     if (e.key === "/") {
       e.preventDefault();
-      stopTv(false);
-      state.activeTab = "search";
-      refreshUi();
+      handlers.onSetTab("search");
+      dropEl.querySelector<HTMLInputElement>("#inp-search")?.focus();
       return;
     }
     if (e.key === "Escape") {
