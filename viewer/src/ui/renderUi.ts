@@ -18,6 +18,7 @@ import {
   getNextQuizSpot,
   type QuizSlug,
 } from "../data/quizSpots.js";
+import type { QuizRound } from "../data/quizRound.js";
 import type { LoadedReleaseBundle } from "../data/releaseLoader.js";
 import { resolveStationDepartures } from "../data/stationDepartures.js";
 import type { ResolvedRideAlongCar } from "../data/trafficFeed.js";
@@ -94,6 +95,8 @@ export interface UiHandlers {
   onToggleFollow: () => void;
   onOpenStreetView?: (modal: StreetViewModalState) => void;
   onCloseStreetView?: () => void;
+  onPlayQuiz: () => void;
+  getQuizRound: () => QuizRound | undefined;
   onStartQuiz?: (slug: QuizSlug) => void;
   onQuizToggleZoom?: () => void;
   onQuizNext?: () => void;
@@ -157,6 +160,14 @@ export function renderBar(
   el.querySelector("#btn-lang")?.addEventListener("click", handlers.onToggleLang);
 }
 
+// Fold half-width kana, Latin widths, spacing and hiragana without changing displayed names.
+export function searchKey(text: string): string {
+  return text.normalize("NFKC").toLowerCase().replace(/[\s・-]+/gu, "")
+    .replace(/[ぁ-ゖ]/gu, (c) => String.fromCharCode(c.charCodeAt(0) + 0x60));
+}
+
+const buildingSearchKeys = new WeakMap<object, string>();
+
 function buildSearchResultsHtml(
   state: ViewerState,
   bundle: LoadedReleaseBundle,
@@ -165,7 +176,8 @@ function buildSearchResultsHtml(
   airCabins: readonly ResolvedAirCabinGondola[] = [],
 ): string {
   const d = getDict(state.lang);
-  const q = state.searchQuery.trim().toLowerCase();
+  const q = searchKey(state.searchQuery);
+  const matches = (...fields: string[]) => fields.some((field) => searchKey(field).includes(q));
 
   type SearchHit =
     | { kind: "landmark"; id: string; title: string; sub: string; score: number }
@@ -180,7 +192,7 @@ function buildSearchResultsHtml(
 
   if (airCabins.length > 0) {
     const cabinHay = "yokohama air cabin エアキャビン ロープウェイ ゴンドラ 桜木町 sakuragicho unga park 運河パーク";
-    if (!q || cabinHay.includes(q)) {
+    if (!q || matches(cabinHay)) {
       const sampleCabin =
         airCabins.find((c) => Math.abs(c.progress01 - 0.5) < 0.2) ?? airCabins[0]!;
       hits.push({
@@ -196,7 +208,7 @@ function buildSearchResultsHtml(
   for (const p of planes) {
     const title = `${p.callsign} (${state.lang === "en" ? p.airlineEn : p.airlineJa})`;
     const hay = `${p.callsign} ${p.airlineJa} ${p.airlineEn} ${p.aircraftType} ${p.registration} 飛行機 plane flight`.toLowerCase();
-    if (q && hay.includes(q)) {
+    if (q && matches(hay)) {
       hits.push({
         kind: "plane",
         plane: p,
@@ -210,15 +222,14 @@ function buildSearchResultsHtml(
   for (const lm of bundle.landmarks) {
     const title = state.lang === "en" ? lm.nameEn : lm.nameJa;
     const aliases = lm.aliases ?? [];
-    const aliasText = aliases.map((a) => ` ${a.ja} ${a.en}`).join("");
-    const hay = `${lm.nameJa} ${lm.nameEn} ${lm.category} ${lm.address ?? ""}${aliasText}`.toLowerCase();
-    if (!q || hay.includes(q)) {
+    const names = [lm.nameJa, lm.nameEn, ...aliases.flatMap((a) => [a.ja, a.en])];
+    if (!q || matches(...names, lm.category, formatCategory(lm.category, state.lang), lm.address ?? "")) {
       hits.push({
         kind: "landmark",
         id: lm.id,
         title,
         sub: formatCategory(lm.category, state.lang),
-        score: lm.tier === 1 ? 0 : 1,
+        score: q && names.some((name) => searchKey(name) === q) ? -3 : lm.tier === 1 ? 0 : 1,
       });
       seenKeys.add(`${lm.nameJa.toLowerCase()}|${lm.nameEn.toLowerCase()}`);
       for (const a of aliases) seenKeys.add(`${a.ja.toLowerCase()}|${a.en.toLowerCase()}`);
@@ -229,14 +240,14 @@ function buildSearchResultsHtml(
     const dedupeKey = `${poi.nameJa.toLowerCase()}|${poi.nameEn.toLowerCase()}`;
     if (seenKeys.has(dedupeKey)) continue;
     const title = (state.lang === "en" ? poi.nameEn : poi.nameJa) || poi.nameJa || poi.nameEn;
-    const hay = `${poi.nameJa} ${poi.nameEn} ${poi.category} ${poi.address ?? ""}`.toLowerCase();
-    if (!q || hay.includes(q)) {
+    if (!q || matches(poi.nameJa, poi.nameEn, poi.category, formatCategory(poi.category, state.lang), poi.address ?? "")) {
       hits.push({
         kind: "poi",
         poi,
         title,
         sub: formatCategory(poi.category, state.lang),
-        score: poi.tier + (title.toLowerCase().startsWith(q) && q ? -1 : 1),
+        score: q && [poi.nameJa, poi.nameEn].some((name) => searchKey(name) === q)
+          ? -2 : poi.tier + (q && searchKey(title).startsWith(q) ? -1 : 1),
       });
       seenKeys.add(dedupeKey);
     }
@@ -249,7 +260,11 @@ function buildSearchResultsHtml(
       if (!title) continue;
       const dedupeKey = `${b.nameJa.toLowerCase()}|${b.nameEn.toLowerCase()}`;
       if (seenKeys.has(dedupeKey)) continue;
-      const hay = `${b.nameJa} ${b.nameEn} ${b.buildingType} ${b.address}`.toLowerCase();
+      let hay = buildingSearchKeys.get(b);
+      if (!hay) {
+        hay = [b.nameJa, b.nameEn, b.buildingType, b.address].map(searchKey).join("|");
+        buildingSearchKeys.set(b, hay);
+      }
       if (hay.includes(q)) {
         const bTypeLabel = formatBuildingType(b.buildingType, state.lang);
         const hLabel = b.heightM > 0 ? ` · ${b.heightM.toFixed(0)} m` : "";
@@ -258,7 +273,7 @@ function buildSearchResultsHtml(
           featureId: b.featureId,
           title,
           sub: `${bTypeLabel}${hLabel}`,
-          score: (title.toLowerCase().startsWith(q) ? 2 : 3) + (b.heightM > 35 ? -0.3 : 0),
+          score: (searchKey(title).startsWith(q) ? 2 : 3) + (b.heightM > 35 ? -0.3 : 0),
         });
         seenKeys.add(dedupeKey);
         bldAdded++;
@@ -270,8 +285,7 @@ function buildSearchResultsHtml(
   for (const pc of feed?.portCalls ?? []) {
     const title = state.lang === "en" ? pc.vesselNameEn : pc.vesselNameJa;
     const berth = state.lang === "en" ? pc.berthEn : pc.berthJa;
-    const hay = `${pc.vesselNameJa} ${pc.vesselNameEn} ${berth}`.toLowerCase();
-    if (!q || hay.includes(q)) {
+    if (!q || matches(pc.vesselNameJa, pc.vesselNameEn, pc.berthJa, pc.berthEn)) {
       hits.push({
         kind: "portcall",
         pc,
@@ -326,6 +340,8 @@ function bindListSelections(
     });
   });
 
+  container.querySelector("#btn-play-quiz")?.addEventListener("click", handlers.onPlayQuiz);
+
   container.querySelectorAll<HTMLButtonElement>("button[data-quiz-slug]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const slug = btn.dataset.quizSlug as QuizSlug | undefined;
@@ -371,6 +387,7 @@ function bindListSelections(
 
 function renderPlacesGroupsHtml(
   state: ViewerState,
+  round: QuizRound | undefined,
   bundle: LoadedReleaseBundle,
   feed: ResolvedFeedState | null,
 ): string {
@@ -432,19 +449,29 @@ function renderPlacesGroupsHtml(
       </section>
     `;
 
+  const ja = state.lang === "ja";
+  const playable = QUIZ_SPOTS.filter((q) => bundle.landmarks.some((l) => l.id === q.landmarkId));
+  const action = !round ? (ja ? "三択クイズに挑戦" : "Play quiz")
+    : round.current ? (ja ? "続きから遊ぶ" : "Resume quiz")
+    : (ja ? "結果を見る" : "View results");
+  const cover = round?.current?.spot ?? QUIZ_SPOTS[1]!;
   const quizHtml = `
     <section class="places-group quiz-places-group">
-      <h3>${escapeHtml(d.placesGroups.quiz)}</h3>
-      <ul>
-        ${QUIZ_SPOTS.map(
-          (q) => `
-          <li>
-            <button type="button" data-quiz-slug="${escapeHtml(q.slug)}">
-              ${escapeHtml(state.lang === "en" ? q.shortPromptEn : q.shortPromptJa)}
-            </button>
-          </li>`,
-        ).join("")}
-      </ul>
+      <button type="button" id="btn-play-quiz" aria-haspopup="dialog">
+        <img src="${escapeHtml(cover.ogImagePath)}" alt="" width="86" height="80" />
+        <span><strong>${escapeHtml(d.quizEyebrow)}</strong>
+          <span>${action} · ${ja ? "全7問" : "7 spots"} →</span>
+        </span>
+      </button>
+      ${playable.length ? `<details>
+        <summary>${ja ? "地図で答えを見る" : "Explore answers on the map"}</summary>
+        <ul>
+          ${playable.map((q) => `
+            <li><button type="button" data-quiz-slug="${escapeHtml(q.slug)}">
+              ${escapeHtml(ja ? q.shortPromptJa : q.shortPromptEn)}
+            </button></li>`).join("")}
+        </ul>
+      </details>` : ""}
     </section>
   `;
 
@@ -494,18 +521,20 @@ export function renderDrop(
         existingInput.value = state.searchQuery;
       }
       existingList.innerHTML = buildSearchResultsHtml(state, bundle, feed, planes, airCabins);
+      el.scrollTop = 0;
       bindListSelections(existingList, bundle, feed, handlers, planes, airCabins);
       return;
     }
 
     el.dataset.renderKey = modeKey;
+    el.scrollTop = 0;
     el.innerHTML = `
       <div class="find">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <circle cx="10.5" cy="10.5" r="6.5" />
           <path d="M15.5 15.5 21 21" />
         </svg>
-        <input id="inp-search" type="search" autocomplete="off" enterkeyhint="search" placeholder="${escapeHtml(d.searchPlaceholder)}" value="${escapeHtml(state.searchQuery)}" />
+        <input id="inp-search" type="search" aria-label="${escapeHtml(d.navSearch)}" aria-controls="search-results" autocomplete="off" enterkeyhint="search" placeholder="${escapeHtml(d.searchPlaceholder)}" value="${escapeHtml(state.searchQuery)}" />
       </div>
       <ul id="search-results" class="results">
         ${buildSearchResultsHtml(state, bundle, feed, planes, airCabins)}
@@ -521,13 +550,29 @@ export function renderDrop(
       handlers.onSearchQuery(input.value);
     });
     input?.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" && !e.isComposing) {
+      if (e.isComposing || e.keyCode === 229) return;
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        const items = resultsEl?.querySelectorAll<HTMLButtonElement>("button");
+        if (items?.length) {
+          e.preventDefault();
+          items[e.key === "ArrowDown" ? 0 : items.length - 1]?.focus();
+        }
+      }
+      if (e.key === "Enter") {
         const firstBtn = resultsEl?.querySelector<HTMLButtonElement>("button");
         if (firstBtn) {
           e.preventDefault();
           firstBtn.click();
         }
       }
+    });
+    resultsEl?.addEventListener("keydown", (e) => {
+      if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+      if (!(e.target instanceof HTMLButtonElement)) return;
+      e.preventDefault();
+      const item = e.target.closest("li");
+      const next = e.key === "ArrowDown" ? item?.nextElementSibling : item?.previousElementSibling;
+      (next?.querySelector("button") ?? input)?.focus();
     });
     input?.focus();
     const len = input?.value.length ?? 0;
@@ -538,7 +583,8 @@ export function renderDrop(
   delete el.dataset.renderKey;
 
   if (state.activeTab === "places") {
-    el.innerHTML = `<div class="page">${renderPlacesGroupsHtml(state, bundle, feed)}</div>`;
+    el.scrollTop = 0;
+    el.innerHTML = `<div class="page">${renderPlacesGroupsHtml(state, handlers.getQuizRound(), bundle, feed)}</div>`;
     bindListSelections(el, bundle, feed, handlers, planes, airCabins);
     return;
   }
@@ -972,6 +1018,9 @@ export function renderCard(
         <div class="quiz-panel">
           <div class="quiz-actions">
             <button type="button" class="quiz-btn primary" id="btn-quiz-zoom">${escapeHtml(state.quizZoomedOut ? d.quizZoomInBtn : d.quizZoomOutBtn)}</button>
+            <button type="button" class="quiz-btn" id="btn-resume-quiz" aria-haspopup="dialog">${handlers.getQuizRound()
+              ? (state.lang === "ja" ? "クイズに戻る" : "Back to quiz")
+              : (state.lang === "ja" ? "三択クイズに挑戦" : "Play quiz")}</button>
             <button type="button" class="quiz-btn" id="btn-quiz-next" title="${escapeHtml(nextShort)}">${escapeHtml(`${d.quizNextBtn} (Q${nextQuiz.number})`)}</button>
             <button type="button" class="quiz-btn" id="btn-quiz-share">${escapeHtml(d.quizShareBtn)}</button>
           </div>
@@ -1013,7 +1062,13 @@ export function renderCard(
       <dt>${escapeHtml(d.fields.source)}</dt>
       <dd>${escapeHtml(formatSourceKind(lm.sourceKind, state.lang))}</dd>
     `;
-    gmapsTarget = { lat: lm.lat, lon: lm.lon, label: title, customMapsUrl: lm.googleMapsUrl };
+    // Some quiz subjects share a landmark with their surroundings (e.g. Nippon Maru and Landmark Tower).
+    if (isQuizCard && activeQuiz) {
+      gmapsTarget = { lat: activeQuiz.lat, lon: activeQuiz.lon };
+      rowsHtml = "";
+    } else {
+      gmapsTarget = { lat: lm.lat, lon: lm.lon, label: title, customMapsUrl: lm.googleMapsUrl };
+    }
   } else if (sel.kind === "poi") {
     const p = sel.poi;
     title = (state.lang === "en" ? p.nameEn : p.nameJa) || p.nameJa || p.nameEn;
@@ -1166,7 +1221,7 @@ export function renderCard(
         : ""
     }
     ${extraBlockHtml}
-    <dl class="card-dl">${rowsHtml}</dl>
+    ${rowsHtml ? `<dl class="card-dl">${rowsHtml}</dl>` : ""}
     <div class="gmaps-panel">
       <div class="gmaps-actions">
         ${streetViewActionHtml}
@@ -1184,6 +1239,7 @@ export function renderCard(
   if (focusedId) el.querySelector<HTMLElement>(`#${focusedId}`)?.focus({ preventScroll: true });
 
   el.querySelector("#btn-card-close")?.addEventListener("click", handlers.onClearSelection);
+  el.querySelector("#btn-resume-quiz")?.addEventListener("click", handlers.onPlayQuiz);
   el.querySelector("#btn-quiz-zoom")?.addEventListener("click", () => handlers.onQuizToggleZoom?.());
   el.querySelector("#btn-quiz-next")?.addEventListener("click", () => handlers.onQuizNext?.());
   el.querySelector("#btn-quiz-share")?.addEventListener("click", (e) => {

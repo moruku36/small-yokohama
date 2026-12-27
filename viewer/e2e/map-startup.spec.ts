@@ -1,4 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
+import { LOCATIONS } from "../src/data/quizRound.js";
+import { QUIZ_SPOTS } from "../src/data/quizSpots.js";
 
 const dzi = /\/illustrated\.dzi(?:\?|$)/;
 const tile = /\/illustrated_files\/\d+\/[^/?]+(?:\?|$)/;
@@ -136,6 +138,8 @@ test("uses the canvas base map and keeps zoom and HTML layer controls without We
 
   const sharedWidth = async () => {
     await page.locator("#btn-share").click();
+    await expect(page.locator("#share-url")).toHaveValue(page.url());
+    await page.locator("#share-dialog button").click();
     const at = new URL(page.url()).searchParams.get("at");
     return Number.parseFloat(at?.split(",")[2] ?? "");
   };
@@ -325,4 +329,85 @@ test("opens a quiz permalink on the answer card, zooms out, steps to next quiz, 
       targetKind: "poi",
       firstExplore: true,
     });
+});
+
+test("plays all seven illustrated questions, visits the map, resumes and replays on mobile", async ({ page }) => {
+  test.slow();
+  await page.setViewportSize({ width: 360, height: 680 });
+  await page.goto("/?lang=ja&intro=0&sun=21");
+  await page.locator("#btn-tab-places").click();
+  await page.locator("#btn-play-quiz").click();
+  const dialog = page.locator("#quiz-round");
+  const prompt = dialog.locator(".round-prompt");
+  const progress = dialog.locator(".round-progress");
+  await expect(dialog).toBeVisible();
+  await expect(prompt).toBeFocused();
+  await page.keyboard.press("/");
+  await expect(page.locator("#inp-search")).not.toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#btn-play-quiz")).toBeFocused();
+  await page.keyboard.press("Enter");
+  const seen = new Set<string>();
+  for (const [i] of QUIZ_SPOTS.entries()) {
+    await expect(progress).toContainText(`Q ${i + 1} / 7`);
+    const text = await prompt.textContent();
+    const spot = QUIZ_SPOTS.find((q) => q.questionJa === text)!;
+    seen.add(spot.slug);
+    await expect(dialog.locator(".round-choice")).toHaveCount(3);
+    await expect(dialog.locator("img")).toHaveJSProperty("complete", true);
+    expect(await dialog.locator("img").evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
+    expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await dialog.locator(".round-choice").filter({ hasText: LOCATIONS[spot.slug][0].ja }).click();
+    await expect(prompt).toContainText("正解！");
+    if (i === 0) {
+      await dialog.locator(".round-secondary").click();
+      await expect(page.locator("#card .card-title")).toContainText(spot.answerJa);
+      await expect(page.locator("#btn-resume-quiz")).toBeFocused();
+      await page.locator("#btn-resume-quiz").click();
+      await expect(progress).toContainText("1 問正解");
+    }
+    await dialog.locator(".round-primary").click();
+  }
+  expect(seen.size).toBe(7);
+  await expect(prompt).toHaveText("7問中 7問正解");
+  await expect(dialog.locator("button.round-result")).toHaveCount(7);
+  await dialog.locator(".round-primary").click();
+  await expect(progress).toContainText("0 問正解");
+  await expect(dialog.locator(".round-choice")).toHaveCount(3);
+});
+
+test("navigates normalized search results and preserves IME composition", async ({ page }) => {
+  await page.goto("/?lang=en&intro=0");
+  await page.locator("#btn-tab-search").click();
+  const input = page.locator("#inp-search");
+  await input.fill("はんまーへっど");
+  await input.dispatchEvent("keydown", { key: "Enter", isComposing: true });
+  await expect(input).toBeFocused();
+  await input.fill("ＨＡＭＭＥＲ　ｈｅａｄ");
+  const first = page.locator("#search-results button").first();
+  await input.press("ArrowDown");
+  await expect(first).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(input).toBeFocused();
+  await input.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#card .card-title")).toContainText(/Hammerhead/i);
+});
+
+test("shares the real link on clipboard denial and routes to the ship itself", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", { value: {
+      writeText: async () => { throw new Error("denied"); },
+    } });
+  });
+  await page.goto("/?quiz=nippon-maru&lang=en&intro=0");
+  const walk = await page.locator("#link-dir-walking").getAttribute("href");
+  expect(new URL(walk!).searchParams.get("destination")).toBe("35.453460,139.632450");
+  await page.locator("#btn-quiz-share").click();
+  await expect(page.locator("#share-url")).toHaveValue(/\/q\/nippon-maru\?lang=en$/);
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#card")).toBeVisible();
+  await page.locator("#btn-share").click();
+  await expect(page.locator("#share-url")).toHaveValue(page.url());
+  await expect(page.locator("#btn-share")).toHaveText("Share");
 });

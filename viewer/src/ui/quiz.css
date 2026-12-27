@@ -1,0 +1,214 @@
+/* Keep the illustrated map visible around the quiz. */
+#btn-play-quiz {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 14px;
+  overflow: hidden;
+  padding: 0;
+  border-radius: 6px;
+  background: var(--u-card);
+  text-align: left;
+}
+
+#btn-play-quiz img {
+  flex: none;
+  width: 27%;
+  object-fit: cover;
+}
+
+#btn-play-quiz strong {
+  display: block;
+  color: var(--u-ink);
+  font-size: 18px;
+  line-height: 1.2;
+  margin-bottom: 5px;
+}
+
+#btn-play-quiz span span,
+.quiz-places-group summary {
+  color: var(--u-text);
+  font: 600 12px/1.5 var(--u-sans);
+}
+
+.quiz-places-group summary {
+  padding: 12px 0 6px;
+  cursor: pointer;
+}
+
+.round,
+.share-dialog {
+  width: min(428px, calc(100vw - 24px));
+  max-height: calc(100dvh - 32px);
+  border: 1px solid var(--u-line);
+  border-radius: 10px;
+  padding: 0;
+  color: var(--u-ink);
+  background: var(--u-card);
+  box-shadow: 0 12px 52px -8px var(--u-shadow);
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  font: 500 15px/1.5 var(--u-sans);
+}
+
+.round::backdrop,
+.share-dialog::backdrop {
+  background: rgba(13, 35, 42, 0.54);
+}
+
+.round-head,
+.round-progress {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.round-head {
+  padding: 4px 8px 4px 20px;
+}
+
+.round-heading,
+.round-prompt {
+  margin: 0;
+  font: 600 21px/1.42 var(--u-serif);
+  text-wrap: pretty;
+}
+
+.round-heading {
+  font-size: 18px;
+}
+
+.round-close {
+  width: 44px;
+  height: 44px;
+  font-size: 24px;
+}
+
+.round-image {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1200 / 630;
+  max-height: 30dvh;
+  object-fit: cover;
+}
+
+.round-body,
+.share-dialog form {
+  display: grid;
+  padding: 16px 20px 20px;
+  gap: 9px;
+}
+
+.round-progress,
+.round-picked {
+  color: var(--u-soft);
+  font: 600 13px/1.4 var(--u-sans);
+  margin: 0;
+}
+
+.round-prompt {
+  margin-bottom: 6px;
+  outline: none;
+}
+
+.round-prompt span {
+  display: block;
+  font: 600 14px/1.6 var(--u-sans);
+}
+
+.round-choice,
+.round-result {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  text-align: left;
+  min-height: 46px;
+  padding: 9px 12px;
+  border-radius: 5px;
+  border: 1px solid var(--u-line);
+  background: var(--u-solid);
+}
+
+.round-letter,
+.round-result span {
+  font-weight: 600;
+  min-width: 1em;
+  text-align: center;
+}
+
+.round-arrow {
+  margin-left: auto;
+}
+
+.round-right {
+  color: var(--ok);
+}
+
+.round-wrong {
+  color: var(--danger);
+}
+
+.round-context {
+  color: var(--u-text);
+  margin: 0 0 4px;
+  line-height: 1.65;
+}
+
+.round-primary,
+.round-secondary {
+  min-height: 44px;
+  font-weight: 600;
+  border-radius: 5px;
+}
+
+.round-primary {
+  background: #185863;
+  color: #fff;
+}
+
+.round-primary:hover {
+  background: #10454e;
+}
+
+.round-choice:hover,
+.round-secondary:hover,
+button.round-result:hover,
+#btn-play-quiz:hover {
+  background: var(--u-coral-soft);
+}
+
+.round button:focus-visible,
+.share-dialog :focus-visible {
+  outline: 3px solid var(--u-coral);
+  outline-offset: 1px;
+}
+
+.round-score {
+  font-size: 26px;
+}
+
+.share-dialog input {
+  width: 100%;
+  min-width: 0;
+  padding: 10px;
+  color: var(--u-ink);
+  background: var(--u-solid);
+  border: 1px solid var(--u-line);
+  font-size: 16px;
+}
+
+@media (max-width: 380px), (max-height: 650px) {
+  .round-body {
+    padding: 12px;
+    gap: 7px;
+  }
+  .round-prompt {
+    font-size: 18px;
+  }
+  .round-choice,
+  .round-result {
+    font-size: 14px;
+    padding: 7px;
+    gap: 8px;
+  }
+}

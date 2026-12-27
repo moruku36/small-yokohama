@@ -798,6 +798,7 @@ html[data-theme="dark"] .map-label.station::before {
 }
 
 .results button {
+  scroll-margin-top: 48px;
   width: 100%;
   text-align: left;
   padding: 6px 8px;
@@ -866,16 +867,22 @@ html[data-theme="dark"] .results button:hover {
 .places-group li button {
   width: 100%;
   text-align: left;
-  padding: 3px 0;
+  min-height: 40px;
+  padding: 7px 0;
   font-family: var(--u-serif);
-  font-size: 18px;
-  line-height: 1.25;
+  font-size: 16px;
+  line-height: 1.42;
+  text-wrap: pretty;
   color: var(--u-ink);
   -webkit-tap-highlight-color: transparent;
 }
 
 .places-group li button:hover {
   color: var(--u-coral);
+}
+
+.places-group li + li {
+  border-top: 1px solid var(--u-line);
 }
 
 /* Typographic Small SF Layer Toggles */
@@ -1412,7 +1419,9 @@ html[data-theme="dark"] .gmaps-btn.primary:hover {
   align-items: center;
   gap: 8px;
   padding: 10px 14px 10px 12px;
-  white-space: nowrap;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  overflow-wrap: anywhere;
   pointer-events: none;
   background: var(--u-paper);
   color: var(--u-ink);
@@ -1426,6 +1435,21 @@ html[data-theme="dark"] .gmaps-btn.primary:hover {
   line-height: 1;
   transform: translateX(-50%);
   transition: opacity 0.18s ease, transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.toast-msg {
+  line-height: 1.4;
+}
+
+.toast.unanchored {
+  top: auto;
+  bottom: max(16px, env(safe-area-inset-bottom));
+  font: 500 14px/1.4 var(--u-sans);
+}
+
+.toast.unanchored::before,
+.toast.unanchored svg {
+  display: none;
 }
 
 .toast::before {
